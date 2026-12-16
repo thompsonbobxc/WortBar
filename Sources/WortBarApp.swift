@@ -33,6 +33,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)   // menu-bar only: no Dock icon
+        let env = ProcessInfo.processInfo.environment
+        if let q = env["WORTBAR_SNAPSHOT"], let out = env["WORTBAR_SNAPSHOT_OUT"] {
+            Snapshot.run(q, model: model, out: out); return
+        }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem.button {

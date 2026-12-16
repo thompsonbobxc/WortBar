@@ -13,6 +13,8 @@ final class LookupModel: ObservableObject {
     @Published var output = ""
     @Published var detectedSource = ""
     @Published var alternatives: [Alternative] = []
+    /// Example sentences, shown for single words and short phrases (not whole sentences).
+    @Published var examples: [ExampleSentence] = []
     @Published var analyzed: [AnalyzedWord] = [] {
         didSet { detectedVerbs = TenseDetector.detect(text: correctedGermanText, words: analyzed) }
     }
@@ -48,7 +50,7 @@ final class LookupModel: ObservableObject {
     }
 
     func clear() {
-        input = ""; output = ""; alternatives = []; analyzed = []; error = nil; detectedSource = ""
+        input = ""; output = ""; alternatives = []; analyzed = []; examples = []; error = nil; detectedSource = ""
     }
 
     func translateNow() { scheduleTranslate(delay: 0) }
@@ -58,7 +60,7 @@ final class LookupModel: ObservableObject {
         sentSearch = nil
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
-            output = ""; alternatives = []; analyzed = []; error = nil
+            output = ""; alternatives = []; analyzed = []; examples = []; error = nil
             return
         }
         let (src, tgt) = (source, target)
@@ -70,12 +72,14 @@ final class LookupModel: ObservableObject {
             do {
                 let r = try await TranslationService.translate(text, from: src, to: tgt)
                 guard !Task.isCancelled else { return }
+                if text != self.translatedText { self.examples = [] }
                 self.output = r.text
                 self.detectedSource = r.detectedSource
                 self.alternatives = r.alternatives
                 self.error = nil
                 self.translatedText = text
                 await self.analyzeGerman()
+                await self.loadExamples(for: text)
             } catch {
                 if !Task.isCancelled { self.error = "Translation failed – check your internet connection." }
             }
@@ -200,6 +204,77 @@ final class LookupModel: ObservableObject {
         "für", "bei", "nach", "aus", "um", "so", "wie", "als", "auch", "noch", "schon", "sehr", "dass", "ob",
         "mein", "dein", "sein", "kein", "keine", "meine", "deine", "seine", "ja", "nein",
     ]
+
+    /// Finds example sentences when the lookup is a word or short phrase rather than a full sentence.
+    private func loadExamples(for searched: String) async {
+        guard let german = germanText?.trimmingCharacters(in: .whitespacesAndNewlines), !german.isEmpty,
+              Self.isShortPhrase(searched), Self.isShortPhrase(german) else { examples = []; return }
+        let other = target == "de" ? effectiveSource : target
+        let language = other == "auto" || other == "de" ? "en" : other
+
+        // One word, or a verb with its helpers ("hatte geplant"): search all forms of the base word.
+        // Otherwise search the phrase as written, and fall back to its main word.
+        let found = analyzed.filter { !$0.entries.isEmpty }
+        var queries: [(String, Bool)] = []
+        var verbForms: [String: Set<String>] = [:]   // infinitive -> every form of the verb
+        var nouns = Set<String>()
+        for w in found { for e in w.entries {
+            switch e {
+            case .verb(let v):
+                var forms: Set<String> = [v.infinitive.lowercased()]
+                for t in Conjugator.tenses(for: v) { for r in t.rows {
+                    for part in r.form.split(separator: " ") { forms.insert(part.lowercased()) }
+                } }
+                forms.subtract(["habe", "hast", "hat", "haben", "habt", "hatte", "hattest", "hatten", "hattet", "hätte",
+                                "hättest", "hätten", "hättet", "bin", "bist", "ist", "sind", "seid", "sein", "war", "warst",
+                                "waren", "wart", "wäre", "wärst", "wären", "wäret", "werde", "wirst", "wird", "werden",
+                                "werdet", "würde", "würdest", "würden", "würdet", "sei", "seiest", "seien", "habest", "werdest"]
+                                .filter { $0 != v.infinitive.lowercased() })
+                verbForms[v.infinitive] = forms
+            case .noun(let n): nouns.insert(n.lemma)
+            default: break
+            }
+        } }
+        if detectedVerbs.count == 1, found.count <= 2 || german.split(separator: " ").count <= 2 {
+            queries.append((detectedVerbs[0].verb.infinitive, false))
+        } else if found.count == 1, let lemma = Self.baseForm(found[0].entries.first) ?? found.first?.word,
+                  german.split(separator: " ").count == 1 || german.lowercased().hasPrefix("der ")
+                    || german.lowercased().hasPrefix("die ") || german.lowercased().hasPrefix("das ") {
+            queries.append((lemma, false))
+        }
+        if german.split(separator: " ").count > 1 { queries.append((german.trimmingCharacters(in: .punctuationCharacters), true)) }
+        if let main = found.first, let lemma = Self.baseForm(main.entries.first) { queries.append((lemma, false)) }
+        if queries.isEmpty { queries.append((german, false)) }
+
+        var seen = Set<String>()
+        for (q, exact) in queries where seen.insert(q.lowercased() + "\(exact)").inserted {
+            let stem = String(q.prefix(max(3, q.count - 2)))
+            let isMatch: ((String) -> Bool)? = exact ? nil
+                : verbForms[q].map { forms in { forms.contains($0.lowercased()) } }
+                ?? (nouns.contains(q) ? { $0.first?.isUppercase == true && $0.hasPrefix(stem) } : nil)
+            let r = await ExampleService.examples(for: q, exact: exact, language: language, isMatch: isMatch)
+            guard !Task.isCancelled else { return }
+            if !r.isEmpty { examples = r; return }
+        }
+        examples = []
+    }
+
+    /// A word or short phrase (at most 4 words), not a complete sentence.
+    static func isShortPhrase(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return false }
+        if let last = t.last, ".!?".contains(last), t.split(separator: " ").count > 1 { return false }
+        return t.split(whereSeparator: { $0.isWhitespace }).count <= 4
+    }
+
+    private static func baseForm(_ e: GermanEntry?) -> String? {
+        switch e {
+        case .noun(let n): return n.lemma
+        case .verb(let v): return v.infinitive
+        case .adjective(let a): return a.positive
+        case nil: return nil
+        }
+    }
 
     private func analyzeGerman() async {
         guard let text = germanText, !text.isEmpty else { analyzed = []; return }

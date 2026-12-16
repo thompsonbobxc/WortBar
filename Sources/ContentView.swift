@@ -74,6 +74,8 @@ struct ContentView: View {
 
             if !model.alternatives.isEmpty { AlternativesView(alternatives: model.alternatives, target: model.target) }
 
+            if !model.examples.isEmpty { ExampleSentencesView(examples: model.examples) }
+
             if !model.analyzed.isEmpty || model.isAnalyzing {
                 GrammarSection(words: model.analyzed, loading: model.isAnalyzing)
             }
@@ -227,14 +229,41 @@ struct AlternativesView: View {
             Text("OTHER MEANINGS").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             ForEach(groups.keys.sorted(), id: \.self) { pos in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(pos).font(.caption).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+                    Text(pos).font(.caption).foregroundStyle(.secondary)
+                        .frame(width: 64, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(groups[pos]!.map { alt in
                         if target == "de", let a = alt.article, ["der", "die", "das"].contains(a) { return "\(a) \(alt.word)" }
                         return alt.word
                     }.joined(separator: ", "))
                     .font(.caption)
                     .textSelection(.enabled)
+                    // Wrap onto as many lines as needed, and make the panel grow to fit them.
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+        }
+    }
+}
+
+// MARK: - Example sentences (single words and short phrases)
+
+struct ExampleSentencesView: View {
+    let examples: [ExampleSentence]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(examples.count == 1 ? "EXAMPLE" : "EXAMPLES").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            ForEach(examples) { ex in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(ex.highlighted).italic()
+                    Text(ex.translation).font(.caption).foregroundStyle(.secondary)
+                }
+                .font(.callout)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

@@ -29,6 +29,7 @@ All data sources are free and need no API key or account:
 | Translation | Google Translate web endpoint (`translate.googleapis.com`, `client=gtx`). If Google fails, it falls back to MyMemory. |
 | Articles, declension, verb forms, German meanings | de.wiktionary.org API |
 | German synonyms | OpenThesaurus.de API |
+| Example sentences (words and short phrases) | Tatoeba.org API (CC BY 2.0 FR) |
 | English definitions and synonyms | dictionaryapi.dev |
 | Other languages' definitions | en.wiktionary.org REST API |
 
