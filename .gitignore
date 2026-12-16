@@ -1,0 +1,10 @@
+# Build output (build.sh puts it in ~/Library/Caches/WortBar-build, but just in case)
+.build/
+.swiftpm/
+*.zip
+*.app/
+
+# macOS and editor clutter
+.DS_Store
+xcuserdata/
+*.xcuserstate
