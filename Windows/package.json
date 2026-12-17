@@ -1,0 +1,57 @@
+{
+  "name": "wortbar",
+  "productName": "WortBar",
+  "version": "1.0.0",
+  "description": "German dictionary in the Windows system tray: translation, articles, cases, tenses and examples.",
+  "main": "main.js",
+  "author": "thompsonbobxc",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/core.test.js"
+  },
+  "devDependencies": {
+    "electron": "^45.8.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.thompsonbobxc.wortbar",
+    "productName": "WortBar",
+    "copyright": "WortBar",
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "src/**",
+      "data/daily.js",
+      "build/icon.png",
+      "build/tray.png"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": false,
+      "createStartMenuShortcut": true,
+      "shortcutName": "WortBar",
+      "artifactName": "WortBar-Setup-${version}.${ext}",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": null,
+    "compression": "maximum"
+  }
+}

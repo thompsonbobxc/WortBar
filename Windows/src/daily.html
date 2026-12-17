@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>WortBar – Wort des Tages</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  #daily { padding: 18px; }
+  .top { display: flex; align-items: baseline; margin-bottom: 14px; }
+  .hello { font-size: 18px; font-weight: 600; color: #e8890c; flex: 1; }
+  .date { font-size: 12px; color: var(--muted); }
+  .card { background: var(--card2); border-radius: 10px; padding: 12px; margin-bottom: 14px; }
+  .card-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; }
+  .card-head .t { font-size: 11.5px; font-weight: 600; color: var(--muted); letter-spacing: .03em; }
+  .card-head .s { font-size: 11px; color: var(--faint); flex: 1; }
+  .word { font-size: 22px; font-weight: 600; user-select: text; }
+  .phrase { font-size: 18px; font-weight: 600; user-select: text; }
+  .meta { font-size: 12px; color: var(--muted); margin: 2px 0 4px; }
+  .ex { margin-top: 6px; user-select: text; }
+  .ex .de { font-style: italic; }
+  .ex .en, .note2 { color: var(--muted); font-size: 13px; }
+  .bottom { display: flex; align-items: center; }
+  .bottom .hint { flex: 1; font-size: 11px; color: var(--faint); }
+</style>
+</head>
+<body>
+<div id="daily">
+  <div class="top"><span class="hello">☀ Guten Tag!</span><span class="date" id="date"></span></div>
+  <div class="card">
+    <div class="card-head"><span class="t">WORT DES TAGES</span><span class="s">Word of the day</span>
+      <button class="link" id="lookWord">🔍 Look up</button></div>
+    <div class="word" id="word"></div>
+    <div class="meta" id="forms"></div>
+    <div id="wordEn"></div>
+    <div class="ex"><div class="de" id="ex"></div><div class="en" id="exEn"></div></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><span class="t">REDEWENDUNG DES TAGES</span><span class="s">Phrase of the day</span>
+      <button class="link" id="lookPhrase">🔍 Look up</button></div>
+    <div class="phrase" id="phrase"></div>
+    <div id="phraseEn" style="margin-top:2px"></div>
+    <div class="note2" id="phraseNote" style="margin-top:3px"></div>
+  </div>
+  <div class="bottom"><span class="hint">Reopen any time with the ☀ button in WortBar.</span>
+    <button class="primary" id="dismiss">Dismiss</button></div>
+</div>
+<script src="../data/daily.js"></script>
+<script src="core.js"></script>
+<script src="daily.js"></script>
+</body>
+</html>

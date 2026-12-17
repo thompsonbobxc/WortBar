@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>WortBar</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <!-- Main lookup view -->
+  <div id="main">
+    <div class="langbar">
+      <select id="source" aria-label="Translate from"></select>
+      <button class="icon" id="swapTop" title="Swap languages">⇄</button>
+      <select id="target" aria-label="Translate to"></select>
+    </div>
+
+    <section class="box" id="inBox">
+      <div class="box-title" id="inTitle">ENGLISH</div>
+      <div class="input-row">
+        <textarea id="input" rows="1" placeholder="Type a word or phrase…" spellcheck="false" autocomplete="off"></textarea>
+        <button class="icon clear" id="clearX" title="Delete text" hidden>✕</button>
+      </div>
+      <div class="box-actions">
+        <button class="link" data-dict="in" title="Definitions & synonyms"><span class="ico">📖</span> Dictionary</button>
+        <button class="link" data-copy="in"><span class="ico">⧉</span> <span>Copy</span></button>
+      </div>
+    </section>
+
+    <div class="swap-mid"><button id="swapMid" title="Swap languages">⇅</button></div>
+
+    <section class="box" id="outBox">
+      <div class="box-title" id="outTitle">GERMAN</div>
+      <div class="output-row"><div id="output" class="output"></div><span class="spinner" id="spin" hidden></span></div>
+      <div class="box-actions">
+        <button class="link" data-dict="out" title="Definitions & synonyms"><span class="ico">📖</span> Dictionary</button>
+        <button class="link" data-copy="out"><span class="ico">⧉</span> <span>Copy</span></button>
+      </div>
+    </section>
+
+    <div id="error" class="error" hidden></div>
+    <section id="alternatives" class="section" hidden></section>
+    <section id="examples" class="section" hidden></section>
+    <section id="grammar" class="section" hidden></section>
+
+    <div class="send-row">
+      <button id="send" class="primary" disabled title="Add this lookup to your word list (Ctrl+S)">▦ Send to Google Sheet</button>
+    </div>
+
+    <footer>
+      <span id="status" class="status">Ctrl+Alt+W to open · Esc to close</span>
+      <button class="link update" id="updateBtn" hidden></button>
+      <button class="icon" id="dailyBtn" title="Word & phrase of the day">☀</button>
+      <button class="icon" id="settingsBtn" title="Settings">⚙</button>
+      <button class="link" id="quitBtn">Quit</button>
+    </footer>
+  </div>
+
+  <!-- Detail pages: dictionary, tenses, cases, settings -->
+  <div id="page" hidden>
+    <div class="page-head"><button class="link back" id="back">‹ Back</button><span id="pageTitle"></span></div>
+    <div id="pageBody"></div>
+  </div>
+</div>
+<script src="../data/daily.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

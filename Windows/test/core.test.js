@@ -1,0 +1,88 @@
+// Live checks of the core logic against the same cases used for the Mac app.  Run: node test/core.test.js
+const WB = require('../src/core.js');
+const data = require('../data/daily.json');
+const UA = 'WortBar/1.0 (personal Windows tray dictionary; tests)';
+let refused = 0;
+WB.http.getText = async (u) => { const r = await fetch(u, { headers: { 'User-Agent': UA } }); if (!r.ok) { if (r.status === 429) refused++; console.log('     refused', r.status, r.headers.get('retry-after') || ''); throw new Error('HTTP ' + r.status); } return r.text(); };
+const pause = () => new Promise((r) => setTimeout(r, 2500));   // look things up at a human pace
+WB.http.post = async (u, body, ct) => { const r = await fetch(u, { method: 'POST', body, headers: { 'Content-Type': ct, 'User-Agent': UA } }); return { status: r.status, url: r.url, text: await r.text() }; };
+
+let fails = 0;
+const check = (name, got, want) => { const ok = got === want; if (!ok) fails++; console.log((ok ? 'ok   ' : 'FAIL ') + name + ' → ' + JSON.stringify(got) + (ok ? '' : '  (want ' + JSON.stringify(want) + ')')); };
+
+async function phrase(text) {
+  const analyzed = await WB.analyzeGerman(text);
+  const det = WB.detectTenses(WB.correctedText(text, analyzed), analyzed);
+  const d = det[0];
+  let english = '';
+  if (d) { const v = await WB.englishVerb(d.verb.infinitive); if (v) english = WB.describe(d, v); }
+  return { analyzed, det, d, english };
+}
+
+(async () => {
+  for (const [text, inf, tense, en] of [
+    ['hatte geplant', 'planen', 'Plusquamperfekt', 'I had planned'],
+    ['ich hätte geplant', 'planen', 'Konjunktiv II Perfekt', 'I would have planned'],
+    ['ich habe das Buch gelesen', 'lesen', 'Perfekt', 'I have read  (spoken: I read)'],
+    ['er ist nach Hause gegangen', 'gehen', 'Perfekt', 'he/she has gone  (spoken: he/she went)'],
+    ['wir werden gehen', 'gehen', 'Futur I', 'we will go'],
+    ['sie würde kommen', 'kommen', 'würde + Infinitiv', null],
+    ['ich fange an', 'anfangen', 'Präsens', null],
+    ['ich kann schwimmen', 'schwimmen', 'Präsens', 'I can swim'],
+    ['es wird geplant', 'planen', 'Präsens', 'he/she/it is being planned'],
+  ]) {
+    await pause();
+    const r = await phrase(text);
+    check(text + ': verb', r.d && r.d.verb.infinitive, inf);
+    check(text + ': tense', r.d && r.d.tenses[0], tense);
+    if (en) check(text + ': English', r.english, en);
+  }
+  await pause(); const haus = await WB.analyzeGerman('Häuser');
+  const n = haus[0].entries.find((e) => e.type === 'noun');
+  check('Häuser → lemma', n.lemma, 'Haus'); check('Häuser → article', WB.nounArticles(n).join(), 'das'); check('Häuser → plural', WB.nounPlural(n), 'Häuser');
+  await pause(); const see = await WB.analyzeGerman('See');
+  check('See → both articles', see[0].entries.filter((e) => e.type === 'noun').map((e) => WB.nounArticles(e)[0]).sort().join('/'), 'der/die');
+  await pause(); const leute = await WB.analyzeGerman('Leute');
+  check('Leute → plural only', leute[0].entries[0].genders.join(), 'pl');
+  await pause(); const schoen = await WB.analyzeGerman('schön');
+  check('schön → comparative', schoen[0].entries.find((e) => e.type === 'adjective').comparative, 'schöner');
+  await pause(); const typo = await WB.analyzeGerman('geplannt');
+  check('geplannt → correction', typo[0] && typo[0].word, 'geplant');
+  await pause(); const plan = (await WB.analyzeGerman('planen'))[0].entries[0];
+  const k2p = WB.tenses(plan).find((t) => t.name === 'Konjunktiv II Perfekt');
+  check('planen Konj II Perf ich', k2p.rows[0].form, 'hätte geplant');
+  const ev = await WB.englishVerb('planen');
+  check('gloss Konj II Perf', WB.gloss('Konjunktiv II Perfekt', ev, 'planen'), 'I would have planned');
+  await pause(); const gehen = (await WB.analyzeGerman('gehen'))[0].entries.find((e) => e.type === 'verb');
+  check('gehen principal parts', WB.principalParts(gehen), 'ging · ist gegangen');
+
+  // Translation + examples
+  const t = await WB.translate('responsibility', 'auto', 'de');
+  check('responsibility → German', t.text, 'Verantwortung');
+  console.log('     other meanings:', t.alternatives.map((a) => (a.article ? a.article + ' ' : '') + a.word).join(', '));
+  const an = await WB.analyzeGerman(t.text);
+  const ex = await WB.examplesForLookup(t.text, 'responsibility', an, WB.detectTenses(t.text, an), 'en');
+  check('examples found', ex.length, 2); ex.forEach((e) => console.log('     ' + e.german + ' | ' + e.translation + ' | bold: ' + e.matches));
+  const hp = await phrase('hatte geplant');
+  const ex2 = await WB.examplesForLookup('hatte geplant', 'hatte geplant', hp.analyzed, hp.det, 'en');
+  check('hatte geplant examples avoid noun Plan', ex2.every((e) => !/\bPlan\b/.test(e.german)), true);
+  check('no examples for a sentence', (await WB.examplesForLookup('Das ist gut.', 'Das ist gut.', [], [], 'en')).length, 0);
+
+  const dict = await WB.dictionary('Haus', 'de');
+  check('dictionary Haus has meanings', dict.senses.length > 2, true);
+  check('dictionary Haus has synonyms', dict.synonyms.length > 2, true);
+
+  // Word of the day matches the Mac app (day 20804 = 2026-12-17: "damit" / "Wer nicht wagt, der nicht gewinnt.")
+  const day = new Date(2026, 11, 17, 9, 0);
+  check('day number', WB.dayNumber(day), 20804);
+  const p = WB.dailyPick(data, day);
+  check('word of the day', p.word.word, 'damit'); check('phrase of the day', p.phrase.german, 'Wer nicht wagt, der nicht gewinnt.');
+  check('word count', data.words.length, 1025); check('phrase count', data.phrases.length, 385);
+
+  const entry = WB.sheetEntry({ search: 'hatte geplant', fromLang: 'de', translation: 'had planned', toLang: 'en', german: 'hatte geplant', analyzed: hp.analyzed, detected: hp.det });
+  check('sheet grammar', entry.grammar, 'planen: plante, hat geplant – Plusquamperfekt (hatte geplant)');
+  check('version compare', WB.isNewer('1.10', '1.9') && !WB.isNewer('1.0', '1.0'), true);
+  console.log('Wiktionary refusals (429) during the run:', refused);
+  console.log(fails ? fails + ' FAILED' : 'all passed');
+  process.exit(fails ? 1 : 0);
+})();
