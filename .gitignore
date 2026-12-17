@@ -8,3 +8,5 @@
 .DS_Store
 xcuserdata/
 *.xcuserstate
+node_modules
+Windows/node_modules

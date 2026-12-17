@@ -1,6 +1,8 @@
-# WortBar: a German lookup app for the macOS menu bar
+# WortBar: a German lookup app for the macOS menu bar (and Windows)
 
 A menu bar app (book icon next to Wi-Fi and the clock) for quick translations, with German grammar shown for each word.
+
+**On Windows?** See [WortBar for Windows](#wortbar-for-windows) below.
 
 **Three ways to open it.** If your menu bar is full, macOS hides extra icons behind the notch, so you may not see the icon:
 1. Press **⌃⌥W** (Control-Option-W) from anywhere. Press it again to close.
@@ -52,6 +54,45 @@ This is all you need to *use* WortBar. Building it yourself (below) is only for 
 **Requirements:** macOS 13 (Ventura) or newer, on an Apple-silicon Mac (M1 or later).
 
 **Google Sheet:** optional. If you want your own word list, follow *Saving lookups to Google Sheets* below with your own spreadsheet. Lookups are never sent to anyone else's sheet.
+
+---
+
+## WortBar for Windows
+
+The same app for Windows 10 and 11: it lives in the system tray next to the clock and has the same features (articles, cases, tenses with English meanings, example sentences, dictionary, word & phrase of the day, Google Sheet).
+
+### Installing (for classmates)
+
+1. Open **[github.com/thompsonbobxc/WortBar/releases](https://github.com/thompsonbobxc/WortBar/releases)** and find the newest release called **WortBar for Windows**. (Releases without "for Windows" are the Mac version.)
+2. Under *Assets*, download **WortBar-Setup-x.y.z.exe** (about 120 MB) and run it.
+3. Windows will probably say **"Windows protected your PC"**, because WortBar isn't registered with Microsoft. Click **More info → Run anyway**. This happens only on the first install.
+4. WortBar installs for your user account (no administrator password needed) and opens. Its book icon is next to the clock; if you don't see it, click the **^** arrow there, and drag the icon onto the taskbar to keep it visible.
+5. Open WortBar from anywhere with **Ctrl+Alt+W**. **Esc** or clicking elsewhere closes it.
+
+WortBar starts with Windows, so the word of the day pops up each morning; turn that off under ⚙ **Settings** or by right-clicking the tray icon. To remove WortBar, use **Settings → Apps → Installed apps → WortBar → Uninstall**.
+
+**Updates:** when a new Windows version is published, an **Update to x.y.z** button appears at the bottom of the panel (and in the tray icon's menu). One click downloads it, checks it against the checksum GitHub publishes, installs it and restarts WortBar.
+
+### Building and releasing (on the Mac)
+
+The Windows version is in the `Windows` folder: an [Electron](https://www.electronjs.org) app (HTML and JavaScript) whose logic is a port of the Mac app's Swift code. It is built on this Mac; no Windows PC is needed.
+
+- One-time setup: `brew install node makensis` (the GitHub CLI is already set up).
+- Try it on the Mac (it runs here too, as a window): `./build.sh --run`
+- Run the logic tests (needs internet): `node test/core.test.js`
+- Build and publish a new version (use a higher number each time):
+
+```bash
+cd Windows && ./build.sh --release 1.0.1 --publish
+```
+
+That builds `WortBar-Setup-1.0.1.exe`, commits and pushes, and publishes GitHub release **win-v1.0.1** marked *not latest*, so the Mac app's update check (which looks at the latest release) is unaffected. Installed Windows copies find it within six hours.
+
+Notes:
+- The word & phrase of the day lists are exported from the Mac app's `Sources/DailyWords*.swift` and `DailyPhrases.swift` on each build, so both apps show the same word on the same day.
+- `node_modules` is kept in `~/Library/Caches/WortBar-win` (the project has a link to it) so iCloud doesn't sync it, and the installer is built into `~/Library/Caches/WortBar-win/dist`.
+- The Windows app reads Wiktionary pages through the page cache (`index.php?action=raw`) rather than the API, which rate-limits busy users.
+- It is not code-signed; signing would need a paid Windows code-signing certificate and would remove the "Windows protected your PC" step.
 
 ---
 
@@ -194,6 +235,8 @@ Look up a word and click **Send to Google Sheet**. It will appear in the sheet w
 ---
 
 ## Project layout
+
+(The Windows version is in `Windows/`: `main.js` tray/windows/updates, `src/core.js` the ported logic, `src/app.js` the panel, `src/daily.*` the word of the day, `build.sh` build and release.)
 
 ```
 WortBar/
