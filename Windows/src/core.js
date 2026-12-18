@@ -37,13 +37,41 @@
 
   // ───────────────────────── Translation ─────────────────────────
 
+  // Google's main endpoint first; if it refuses (it rate-limits busy machines), Google's second endpoint
+  // (no "other meanings"), then MyMemory.
   WB.translate = async function (text, source, target) {
-    try {
-      return await google(text, source, target);
-    } catch (e) {
-      return await myMemory(text, source, target);
-    }
+    try { return await google(text, source, target); } catch (e) { /* next */ }
+    try { return await googleSimple(text, source, target); } catch (e) { /* next */ }
+    return await myMemory(text, source, target);
   };
+
+  /** Google's dictionary-extension endpoint: [["text","de"]] with sl=auto, ["text"] otherwise. */
+  async function googleSimple(text, sl, tl) {
+    const r = await getJSON(url('https://clients5.google.com/translate_a/t', [['client', 'dict-chrome-ex'], ['sl', sl], ['tl', tl], ['q', text]]));
+    const first = Array.isArray(r) ? r[0] : null;
+    const translated = Array.isArray(first) ? first[0] : first;
+    const detected = Array.isArray(first) && typeof first[1] === 'string' ? first[1] : sl;
+    const clean = WB.cleanTranslation(typeof translated === 'string' ? translated : '');
+    if (!clean) throw new Error('empty translation');
+    return { text: clean, detectedSource: detected, alternatives: [] };
+  }
+
+  /** Strips HTML tags/entities and extra spaces; null if nothing readable is left ("." or "<mat-icon></mat-icon>"). */
+  WB.cleanTranslation = function (raw) {
+    const s = raw.replace(/<[^>]+>/g, ' ')
+      .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    return /\p{L}/u.test(s) ? s : null;
+  };
+
+  /** Rejects memory entries clearly from another sentence: a short lookup coming back long, or a word ending in ".". */
+  function plausible(t, source) {
+    const bare = (s) => trimPunct(s.toLowerCase());
+    if (bare(t) === bare(source)) return false; // just echoes the German back
+    const n = words(source).length, m = words(t).length;
+    if (n <= 2 && (m > n + 3 || t.endsWith('.'))) return false;
+    return m <= n * 3 + 3;
+  }
 
   async function google(text, sl, tl) {
     const r = await getJSON(url('https://translate.googleapis.com/translate_a/single', [
@@ -65,7 +93,11 @@
     // MyMemory has no auto-detect; assume English when "auto" (or German if translating into English).
     const src = sl === 'auto' ? (tl === 'en' ? 'de' : 'en') : sl;
     const r = await getJSON(url('https://api.mymemory.translated.net/get', [['q', text], ['langpair', src + '|' + tl]]));
-    return { text: r.responseData.translatedText, detectedSource: src, alternatives: [] };
+    // Its top answer comes from a shared translation memory and is sometimes junk; take the first readable one.
+    const candidates = [r.responseData.translatedText, ...(r.matches || []).slice().sort((a, b) => (b.match || 0) - (a.match || 0)).map((m) => m.translation)];
+    const best = candidates.map((c) => WB.cleanTranslation(String(c || ''))).find((c) => c && plausible(c, text));
+    if (!best) throw new Error('no usable translation');
+    return { text: best, detectedSource: src, alternatives: [] };
   }
 
   // ───────────────────────── Nouns, verbs, adjectives ─────────────────────────
