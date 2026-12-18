@@ -40,6 +40,8 @@ struct VerbInfo: Hashable {
 
     var auxiliary: String { (forms["Hilfsverb"] ?? "haben").components(separatedBy: CharacterSet(charactersIn: ", ")).first ?? "haben" }
     var alternativeAuxiliary: String? { forms["Hilfsverb*"] }
+    /// Only intransitive meanings are labelled on Wiktionary (e.g. "schlafen").
+    var onlyIntransitive: Bool { forms["_transitivity"] == "intrans" }
     var participle: String { forms["Partizip II"] ?? "" }
     var principalParts: String {
         let pret = forms["Präteritum_ich"] ?? "?"
@@ -306,7 +308,9 @@ enum WikiParse {
             out.append(.noun(NounInfo(lemma: lemma, genders: genders, cases: cases)))
         }
         for p in templates(named: "Deutsch Verb Übersicht", in: section) where p["Präsens_ich"] != nil {
-            out.append(.verb(VerbInfo(infinitive: title, forms: p)))
+            var forms = p
+            forms["_transitivity"] = WikiParse.transitivity(section)
+            out.append(.verb(VerbInfo(infinitive: title, forms: forms)))
         }
         for p in templates(named: "Deutsch Adjektiv Übersicht", in: section) {
             if let pos = p["Positiv"] {
@@ -314,6 +318,16 @@ enum WikiParse {
             }
         }
         return out
+    }
+
+    /// "trans", "intrans" or "" from the labels on the verb's meanings ({{K|trans.}}, {{K|intrans.}}).
+    /// Wiktionary often leaves them out, so "" (unknown) is common.
+    static func transitivity(_ section: String) -> String {
+        let senses = block(named: "Bedeutungen", in: section).joined(separator: "\n")
+        let intrans = senses.components(separatedBy: "intrans.").count - 1
+        let trans = senses.components(separatedBy: "trans.").count - 1 - intrans
+        if trans > 0 { return "trans" }
+        return intrans > 0 ? "intrans" : ""
     }
 
     /// `{{Grundformverweis Konj|gehen}}` -> ["gehen"]

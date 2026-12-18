@@ -101,3 +101,15 @@ input[type=text], input[type=password] { width: 100%; font: inherit; font-size: 
 .hr { border-top: 1px solid var(--line); margin: 14px 0 10px; }
 .check { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-top: 6px; }
 .muted { color: var(--muted); font-size: 12px; }
+
+/* Verb used as an adjective */
+.adj-form { margin: 2px 0 5px; }
+.adj { font-size: 14px; }
+.adj-name { font-size: 11px; color: var(--muted); margin-left: 4px; }
+.note-small { font-size: 11px; color: var(--faint); }
+.tabs { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
+.tabs button { font-size: 12px; padding: 3px 9px; border-radius: 5px; border: 1px solid var(--line); background: var(--card); }
+.tabs button.on { background: color-mix(in srgb, var(--accent) 22%, var(--card)); border-color: transparent; font-weight: 600; }
+table.endings td, table.endings th { padding: 4px 12px 4px 0; font-size: 13px; white-space: nowrap; }
+table.endings td b { font-weight: 600; }
+.ending { color: #e8890c; }

@@ -45,7 +45,9 @@ struct GrammarSection: View {
                     ForEach(rows) { entry in
                         switch entry {
                         case .noun(let n): NounRow(noun: n)
-                        case .verb(let v): VerbRow(verb: v, detected: model.detection(for: v))
+                        case .verb(let v):
+                            VerbRow(verb: v, detected: model.detection(for: v))
+                            VerbAdjectiveRow(verb: v)
                         case .adjective(let a): AdjectiveRow(adj: a)
                         }
                     }
@@ -265,6 +267,98 @@ struct ConjugationView: View {
             english = await EnglishVerb.lookup(germanInfinitive: verb.infinitive)
             englishLoaded = true
         }
+    }
+}
+
+// MARK: Verb used as an adjective
+
+/// "planen" as an adjective: der planende …, der geplante …, der zu planende …
+struct VerbAdjectiveRow: View {
+    let verb: VerbInfo
+    @State private var english: EnglishVerb?
+    @State private var showEndings = false
+
+    var body: some View {
+        let forms = Conjugator.adjectiveForms(for: verb, english: english)
+        if !forms.isEmpty {
+            RowChrome {
+                Text("as Adj.").font(.caption2).foregroundStyle(.secondary).frame(width: 34, alignment: .leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(forms) { f in
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                (Text("der ") + Text(f.stem + "e").fontWeight(.semibold) + Text(" …"))
+                                    .font(.system(size: 14))
+                                    .textSelection(.enabled)
+                                Text(f.name).font(.caption2).foregroundStyle(.secondary)
+                            }
+                            Text("“\(f.meaning)”").font(.caption).italic().foregroundStyle(.secondary)
+                            if let note = f.note {
+                                Text(note).font(.caption2).foregroundStyle(.tertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Button("Endings") { showEndings = true }
+                    .controlSize(.small)
+                    .popover(isPresented: $showEndings, arrowEdge: .trailing) {
+                        AdjectiveEndingsView(verb: verb.infinitive, forms: forms)
+                    }
+            }
+            .task(id: verb.infinitive) { english = await EnglishVerb.lookup(germanInfinitive: verb.infinitive) }
+        }
+    }
+}
+
+/// Adjective endings for a participle: der geplante / ein geplanter / geplanter …, in all four cases.
+struct AdjectiveEndingsView: View {
+    let verb: String
+    let forms: [Conjugator.AdjectiveForm]
+    @State private var selected = 0
+    @State private var articleType = 0
+
+    var body: some View {
+        let form = forms[min(selected, forms.count - 1)]
+        let table = Conjugator.adjectiveEndings[articleType]
+        VStack(alignment: .leading, spacing: 10) {
+            Text("\(verb) as an adjective").font(.headline)
+            Picker("", selection: $selected) {
+                ForEach(Array(forms.enumerated()), id: \.offset) { i, f in Text(f.name).tag(i) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            Picker("", selection: $articleType) {
+                ForEach(Array(Conjugator.adjectiveEndings.enumerated()), id: \.offset) { i, t in Text(t.title).tag(i) }
+            }
+            .labelsHidden()
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 5) {
+                GridRow {
+                    Text("")
+                    ForEach(["masculine", "feminine", "neuter", "plural"], id: \.self) {
+                        Text($0).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                }
+                Divider().gridCellUnsizedAxes(.horizontal)
+                ForEach(table.rows, id: \.0) { c, cells in
+                    GridRow {
+                        Text(c).font(.caption).foregroundStyle(.secondary)
+                        ForEach(Array(cells.enumerated()), id: \.offset) { i, cell in
+                            (Text(cell.0.isEmpty ? "" : cell.0 + " ")
+                                .foregroundColor(articleColor(["m", "f", "n", "pl"][i]))
+                             + Text(form.stem).fontWeight(.medium)
+                             + Text(cell.1).fontWeight(.bold).foregroundColor(.orange))
+                            .font(.callout)
+                            .textSelection(.enabled)
+                        }
+                    }
+                }
+            }
+            Text("The ending (orange) is the same as for any adjective: it depends on the article, the case and the noun's gender.")
+                .font(.caption2).foregroundStyle(.tertiary).frame(width: 460, alignment: .leading)
+        }
+        .padding(14)
     }
 }
 

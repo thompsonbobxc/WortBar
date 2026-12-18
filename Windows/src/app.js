@@ -199,6 +199,14 @@ function renderGrammar() {
       html += `<div class="row"><span class="kind">Verb</span><div class="main"><div class="head">${esc(e.infinitive)}</div>
         <div class="sub">${esc(WB.principalParts(e))}</div>${tense}</div>
         <button class="small" data-tenses="${i}">Tenses</button></div>`;
+      // The verb used as an adjective: der planende …, der geplante …, der zu planende …
+      const forms = WB.adjectiveForms(e, englishFor(e.infinitive, render));
+      if (forms.length) {
+        html += `<div class="row"><span class="kind">as Adj.</span><div class="main">${forms.map((f) => `
+          <div class="adj-form"><span class="adj">der <b>${esc(f.stem)}e</b> …</span> <span class="adj-name">${esc(f.name)}</span>
+            <div class="gloss muted">“${esc(f.meaning)}”</div>${f.note ? `<div class="note-small">${esc(f.note)}</div>` : ''}</div>`).join('')}
+          </div><button class="small" data-endings="${i}">Endings</button></div>`;
+      }
     } else {
       html += `<div class="row"><span class="kind">Adj.</span><div class="main"><span class="head">${esc(e.positive)}</span>
         <span class="sub"> · ${esc(e.comparative)} · am ${esc(e.superlative)}</span></div></div>`;
@@ -209,6 +217,7 @@ function renderGrammar() {
     const [wrong, right] = b.dataset.fix.split('|');
     setInput(S.input.split(wrong).join(right));
   }));
+  el.querySelectorAll('[data-endings]').forEach((b) => b.addEventListener('click', () => openEndings(rows[+b.dataset.endings])));
   el.querySelectorAll('[data-cases]').forEach((b) => b.addEventListener('click', () => openCases(rows[+b.dataset.cases])));
   el.querySelectorAll('[data-tenses]').forEach((b) => b.addEventListener('click', () => {
     const v = rows[+b.dataset.tenses];
@@ -236,7 +245,7 @@ function openPage(title, html) {
   $('main').hidden = true; $('page').hidden = false;
   requestResize();
 }
-function closePage() { $('page').hidden = true; $('main').hidden = false; requestResize(); input.focus(); }
+function closePage() { $('page').hidden = true; $('main').hidden = false; api.setWidth(440); requestResize(); input.focus(); }
 $('back').addEventListener('click', closePage);
 
 function openCases(n) {
@@ -250,6 +259,27 @@ function openCases(n) {
   openPage(WB.nounArticles(n).join('/') + ' ' + n.lemma,
     `<table><tr><th></th><th>Singular</th><th>Plural</th></tr>${rows}</table>
      <div class="note">Nominativ = subject · Akkusativ = direct object · Dativ = indirect object · Genitiv = possession</div>`);
+}
+
+function openEndings(v, formIndex = 0, typeIndex = 0) {
+  const forms = WB.adjectiveForms(v, englishVerbs.get(v.infinitive) || null);
+  if (!forms.length) return;
+  const f = forms[Math.min(formIndex, forms.length - 1)];
+  const t = WB.adjectiveEndings[typeIndex];
+  const genders = ['m', 'f', 'n', 'pl'];
+  const tabs = (items, current, attr) => '<div class="tabs">' + items.map((label, i) =>
+    `<button class="${i === current ? 'on' : ''}" ${attr}="${i}">${esc(label)}</button>`).join('') + '</div>';
+  const rows = t.rows.map(([c, cells]) => `<tr><td class="label" title="${c}">${c.slice(0, 3)}.</td>${cells.map(([art, end], i) =>
+    `<td>${art ? `<span class="${artClass(genders[i])}">${art}</span> ` : ''}<b>${esc(f.stem)}</b><b class="ending">${end}</b></td>`).join('')}</tr>`).join('');
+  openPage(v.infinitive + ' as an adjective',
+    tabs(forms.map((x) => x.name), formIndex, 'data-f') + tabs(WB.adjectiveEndings.map((x) => x.title), typeIndex, 'data-a') +
+    `<table class="endings"><tr><th></th><th>masculine</th><th>feminine</th><th>neuter</th><th>plural</th></tr>${rows}</table>
+     <div class="note">The ending (orange) is the same as for any adjective: it depends on the article, the case and the noun's gender.</div>`);
+  // Make the panel wide enough for the table (long verbs like "anzufangenden" need it).
+  const table = $('pageBody').querySelector('table.endings');
+  api.setWidth(table.scrollWidth + 30);
+  $('pageBody').querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => openEndings(v, +b.dataset.f, typeIndex)));
+  $('pageBody').querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => openEndings(v, formIndex, +b.dataset.a)));
 }
 
 function openTenses(v, initial) {
@@ -458,6 +488,7 @@ api.on('snapshot:run', async (text, view) => {
   await new Promise((r) => setTimeout(r, 3500));   // examples load last
   const rows = visibleRows();
   if (view === 'tenses') { const v = rows.find((e) => e.type === 'verb'); const d = v && S.detected.find((x) => x.verb.infinitive === v.infinitive); if (v) openTenses(v, d && d.tenses[0]); }
+  if (view === 'endings') { const v = rows.find((e) => e.type === 'verb'); if (v) { await WB.englishVerb(v.infinitive); openEndings(v); } }
   if (view === 'cases') { const n = rows.find((e) => e.type === 'noun'); if (n) openCases(n); }
   if (view === 'dictionary') { openDictionary(S.output, outLang()); }
   if (view === 'settings') openSettings();

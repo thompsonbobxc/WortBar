@@ -89,6 +89,84 @@ enum Conjugator {
         return tenses
     }
 
+    // MARK: Verb used as an adjective (participles)
+
+    /// One way to use a verb as an adjective: "geplant" -> "der geplante …".
+    struct AdjectiveForm: Identifiable {
+        let name: String        // "Partizip I"
+        let stem: String        // "planend", "zu planend": add the adjective ending to this
+        let meaning: String     // how it reads in English, e.g. "planning", "to be planned"
+        let note: String?
+        var id: String { name }
+        /// "der planende …"
+        var attributive: String { "der \(stem)e …" }
+    }
+
+    /// Partizip I, Partizip II and zu + Partizip I, as far as they make sense for the verb.
+    static func adjectiveForms(for v: VerbInfo, english: EnglishVerb?) -> [AdjectiveForm] {
+        let inf = v.infinitive
+        if TenseDetector.modals.contains(inf) { return [] }
+        let ichPres = v.forms["Präsens_ich"] ?? inf
+        let particle: String? = ichPres.contains(" ") ? ichPres.components(separatedBy: " ").last : nil
+        let baseInf = particle.map { inf.hasPrefix($0) ? String(inf.dropFirst($0.count)) : inf } ?? inf
+
+        let p1 = presentParticiple(inf)
+        let p2 = v.participle
+        let sein = v.auxiliary == "sein" && v.alternativeAuxiliary == nil
+        var out = [AdjectiveForm(name: "Partizip I", stem: p1,
+                                 meaning: english.map { "the \($0.ing) …  (who/that is \($0.ing))" } ?? "doing it right now",
+                                 note: nil)]
+        if !p2.isEmpty {
+            if sein {
+                out.append(AdjectiveForm(name: "Partizip II", stem: p2,
+                                         meaning: english.map { "the … that has \($0.en)" } ?? "completed (active)",
+                                         note: "With sein-verbs the meaning is active: it has already happened."))
+            } else {
+                out.append(AdjectiveForm(name: "Partizip II", stem: p2,
+                                         meaning: english.map { "the \($0.en) …" } ?? "done to it (passive)",
+                                         note: v.onlyIntransitive ? "Rarely used as an adjective: this verb takes no object." : nil))
+            }
+        }
+        // "der zu planende Urlaub": something that must / can be done. Needs a verb that takes an object.
+        if !sein && !v.onlyIntransitive && !["haben", "sein", "werden"].contains(inf) {
+            let stem = particle.map { "\($0)zu\(presentParticiple(baseInf))" } ?? "zu \(p1)"
+            out.append(AdjectiveForm(name: "zu + Partizip I", stem: stem,
+                                     meaning: english.map { "the … to be \($0.en)" } ?? "that must be done",
+                                     note: "Only for verbs with a direct object."))
+        }
+        return out
+    }
+
+    /// planen -> planend, lächeln -> lächelnd, tun -> tuend, sein -> seiend
+    static func presentParticiple(_ inf: String) -> String {
+        if inf == "sein" { return "seiend" }
+        if inf.hasSuffix("en") || inf.hasSuffix("ln") || inf.hasSuffix("rn") { return inf + "d" }
+        if inf.hasSuffix("n") { return inf.dropLast() + "end" }   // tun -> tuend
+        return inf + "end"
+    }
+
+    /// Adjective endings: (article type) -> case -> [masculine, feminine, neuter, plural] as (article, ending).
+    static let adjectiveEndings: [(title: String, rows: [(String, [(String, String)])])] = [
+        ("der … (definite article)", [
+            ("Nominativ", [("der", "e"), ("die", "e"), ("das", "e"), ("die", "en")]),
+            ("Akkusativ", [("den", "en"), ("die", "e"), ("das", "e"), ("die", "en")]),
+            ("Dativ", [("dem", "en"), ("der", "en"), ("dem", "en"), ("den", "en")]),
+            ("Genitiv", [("des", "en"), ("der", "en"), ("des", "en"), ("der", "en")]),
+        ]),
+        ("ein … (indefinite article)", [
+            ("Nominativ", [("ein", "er"), ("eine", "e"), ("ein", "es"), ("keine", "en")]),
+            ("Akkusativ", [("einen", "en"), ("eine", "e"), ("ein", "es"), ("keine", "en")]),
+            ("Dativ", [("einem", "en"), ("einer", "en"), ("einem", "en"), ("keinen", "en")]),
+            ("Genitiv", [("eines", "en"), ("einer", "en"), ("eines", "en"), ("keiner", "en")]),
+        ]),
+        ("no article", [
+            ("Nominativ", [("", "er"), ("", "e"), ("", "es"), ("", "e")]),
+            ("Akkusativ", [("", "en"), ("", "e"), ("", "es"), ("", "e")]),
+            ("Dativ", [("", "em"), ("", "er"), ("", "em"), ("", "en")]),
+            ("Genitiv", [("", "en"), ("", "er"), ("", "en"), ("", "er")]),
+        ]),
+    ]
+
     /// ich/du/er/wir/ihr/sie from a 1st-person past form ("ging", "machte", "ginge").
     private static func pastForms(_ p: String) -> [String] {
         if p.hasSuffix("e") {

@@ -14,11 +14,24 @@ enum Snapshot {
                 if !model.output.isEmpty && !model.isTranslating && !model.isAnalyzing { break }
             }
             try? await Task.sleep(nanoseconds: 4_000_000_000)   // example sentences load last
-            let view = NSHostingView(rootView: ContentView().environmentObject(model))
-            let size = view.fittingSize
+            // WORTBAR_SNAPSHOT_VIEW=endings: the verb's adjective endings table instead of the panel.
+            let verb = model.analyzed.flatMap(\.entries).compactMap { e -> VerbInfo? in if case .verb(let v) = e { return v } else { return nil } }.first
+            var english: EnglishVerb? = nil
+            if let verb { english = await EnglishVerb.lookup(germanInfinitive: verb.infinitive) }
+            let root: AnyView = ProcessInfo.processInfo.environment["WORTBAR_SNAPSHOT_VIEW"] == "endings" && verb != nil
+                ? AnyView(AdjectiveEndingsView(verb: verb!.infinitive, forms: Conjugator.adjectiveForms(for: verb!, english: english))
+                    .background(Color(nsColor: .windowBackgroundColor)))
+                : AnyView(ContentView().environmentObject(model))
+            let view = NSHostingView(rootView: root)
+            var size = view.fittingSize
             view.frame = NSRect(origin: .zero, size: size)
             let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.contentView = view
+            view.layoutSubtreeIfNeeded()
+            try? await Task.sleep(nanoseconds: 3_000_000_000)   // let rows load what they fetch themselves
+            size = view.fittingSize
+            window.setContentSize(size)
+            view.frame = NSRect(origin: .zero, size: size)
             view.layoutSubtreeIfNeeded()
             if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                 view.cacheDisplay(in: view.bounds, to: rep)

@@ -166,12 +166,20 @@
         out.push({ type: 'noun', lemma, genders, cases });
       }
       for (const p of WikiParse.templates('Deutsch Verb Übersicht', section)) {
-        if (p['Präsens_ich'] !== undefined) out.push({ type: 'verb', infinitive: title, forms: p });
+        if (p['Präsens_ich'] !== undefined) out.push({ type: 'verb', infinitive: title, forms: Object.assign({}, p, { _transitivity: WikiParse.transitivity(section) }) });
       }
       for (const p of WikiParse.templates('Deutsch Adjektiv Übersicht', section)) {
         if (p['Positiv']) out.push({ type: 'adjective', positive: p['Positiv'], comparative: p['Komparativ'] || '—', superlative: p['Superlativ'] || '—' });
       }
       return out;
+    },
+
+    // "trans", "intrans" or "" from the labels on the verb's meanings ({{K|trans.}}, {{K|intrans.}}).
+    transitivity(section) {
+      const senses = WikiParse.block('Bedeutungen', section).join('\n');
+      const intrans = senses.split('intrans.').length - 1;
+      const trans = senses.split('trans.').length - 1 - intrans;
+      return trans > 0 ? 'trans' : intrans > 0 ? 'intrans' : '';
     },
 
     baseFormReferences(section) {
@@ -465,6 +473,62 @@
     ];
   };
 
+  // ───────────────────────── A verb used as an adjective ─────────────────────────
+
+  /** planen -> planend, lächeln -> lächelnd, tun -> tuend, sein -> seiend */
+  WB.presentParticiple = function (inf) {
+    if (inf === 'sein') return 'seiend';
+    if (/(en|ln|rn)$/.test(inf)) return inf + 'd';
+    if (inf.endsWith('n')) return inf.slice(0, -1) + 'end';
+    return inf + 'end';
+  };
+
+  /** Partizip I, Partizip II and zu + Partizip I, as far as they make sense for the verb.
+   *  Each: { name, stem ("geplant"; add the adjective ending), meaning (English), note }. */
+  WB.adjectiveForms = function (v, ev) {
+    const inf = v.infinitive;
+    if (MODALS.has(inf)) return [];
+    const ichPres = v.forms['Präsens_ich'] || inf;
+    const particle = ichPres.includes(' ') ? ichPres.split(' ').pop() : null;
+    const baseInf = particle && inf.startsWith(particle) ? inf.slice(particle.length) : inf;
+    const p1 = WB.presentParticiple(inf);
+    const p2 = WB.verbParticiple(v);
+    const sein = WB.verbAuxiliary(v) === 'sein' && !WB.verbAltAuxiliary(v);
+    const onlyIntrans = v.forms._transitivity === 'intrans';
+    const out = [{ name: 'Partizip I', stem: p1, meaning: ev ? 'the ' + ev.ing + ' …  (who/that is ' + ev.ing + ')' : 'doing it right now', note: null }];
+    if (p2) {
+      if (sein) out.push({ name: 'Partizip II', stem: p2, meaning: ev ? 'the … that has ' + ev.en : 'completed (active)',
+        note: 'With sein-verbs the meaning is active: it has already happened.' });
+      else out.push({ name: 'Partizip II', stem: p2, meaning: ev ? 'the ' + ev.en + ' …' : 'done to it (passive)',
+        note: onlyIntrans ? 'Rarely used as an adjective: this verb takes no object.' : null });
+    }
+    // "der zu planende Urlaub": something that must / can be done. Needs a verb that takes an object.
+    if (!sein && !onlyIntrans && !HELPERS.has(inf)) {
+      out.push({ name: 'zu + Partizip I', stem: particle ? particle + 'zu' + WB.presentParticiple(baseInf) : 'zu ' + p1,
+        meaning: ev ? 'the … to be ' + ev.en : 'that must be done', note: 'Only for verbs with a direct object.' });
+    }
+    return out;
+  };
+
+  /** Adjective endings by article type: rows of [case, [[article, ending] × masculine, feminine, neuter, plural]]. */
+  WB.adjectiveEndings = [
+    { title: 'der … (definite article)', rows: [
+      ['Nominativ', [['der', 'e'], ['die', 'e'], ['das', 'e'], ['die', 'en']]],
+      ['Akkusativ', [['den', 'en'], ['die', 'e'], ['das', 'e'], ['die', 'en']]],
+      ['Dativ', [['dem', 'en'], ['der', 'en'], ['dem', 'en'], ['den', 'en']]],
+      ['Genitiv', [['des', 'en'], ['der', 'en'], ['des', 'en'], ['der', 'en']]]] },
+    { title: 'ein … (indefinite article)', rows: [
+      ['Nominativ', [['ein', 'er'], ['eine', 'e'], ['ein', 'es'], ['keine', 'en']]],
+      ['Akkusativ', [['einen', 'en'], ['eine', 'e'], ['ein', 'es'], ['keine', 'en']]],
+      ['Dativ', [['einem', 'en'], ['einer', 'en'], ['einem', 'en'], ['keinen', 'en']]],
+      ['Genitiv', [['eines', 'en'], ['einer', 'en'], ['eines', 'en'], ['keiner', 'en']]]] },
+    { title: 'no article', rows: [
+      ['Nominativ', [['', 'er'], ['', 'e'], ['', 'es'], ['', 'e']]],
+      ['Akkusativ', [['', 'en'], ['', 'e'], ['', 'es'], ['', 'e']]],
+      ['Dativ', [['', 'em'], ['', 'er'], ['', 'em'], ['', 'en']]],
+      ['Genitiv', [['', 'en'], ['', 'er'], ['', 'en'], ['', 'er']]]] },
+  ];
+
   // ───────────────────────── Tense detection ─────────────────────────
 
   const AUX_FORMS = (() => {
@@ -680,6 +744,42 @@ quit quit quit|shake shook shaken|slide slid slid|spin spun spun|split split spl
     return v + 'ed';
   }
 
+  /** plan -> planning, make -> making, lie -> lying, see -> seeing */
+  function ingForm(v) {
+    if (v === 'be') return 'being';
+    if (v.endsWith('ie')) return v.slice(0, -2) + 'ying';
+    if (v.endsWith('e') && !/(ee|ye|oe)$/.test(v) && v.length > 2) return v.slice(0, -1) + 'ing';
+    const doubled = regularPast(v);
+    if (doubled.endsWith('ed') && doubled.length === v.length + 3 && !v.endsWith('e')) return doubled.slice(0, -2) + 'ing';
+    return v + 'ing';
+  }
+
+  /** getting -> get, making -> make, arriving -> arrive, opening -> open, dying -> die */
+  function unIng(w) {
+    const stem = w.slice(0, -3);
+    if (['dy', 'ly', 'ty'].includes(stem)) return stem.slice(0, -1) + 'ie';
+    const c = [...stem];
+    if (c.length < 2) return stem;
+    const last = c[c.length - 1], prev = c[c.length - 2];
+    if (last === prev && !VOWELS.has(last) && !'lsfz'.includes(last)) return stem.slice(0, -1);
+    if ('vc'.includes(last) || stem.endsWith('dg')) return stem + 'e';
+    if (c.length === 2 && VOWELS.has(prev) && !VOWELS.has(last)) return stem + 'e';
+    let groups = 0;
+    for (let i = 0; i < c.length; i++) if (!VOWELS.has(i === 0 ? ' ' : c[i - 1]) && VOWELS.has(c[i])) groups++;
+    if (c.length >= 3 && groups === 1 && !VOWELS.has(last) && VOWELS.has(prev) && !VOWELS.has(c[c.length - 3]) && !'wxy'.includes(last)) return stem + 'e';
+    return stem;
+  }
+
+  /** A translation cleaned into a bare English verb: "To plan" -> "plan", "I arrive" -> "arrive", "getting started" -> "get started". */
+  WB.normalizeEnglishVerb = function (raw) {
+    const ws = trimPunct(raw.toLowerCase().trim()).split(/\s+/).filter(Boolean);
+    while (ws.length > 1 && ['to', 'i', 'we', 'you', 'they', 'he', 'she', 'it'].includes(ws[0])) ws.shift();
+    const keep = ['sing', 'bring', 'ring', 'spring', 'swing', 'sting', 'string', 'cling', 'fling', 'wring', 'king', 'thing'];
+    if (ws[0] && ws[0].length > 4 && ws[0].endsWith('ing') && !keep.includes(ws[0])) ws[0] = unIng(ws[0]);
+    return ws.join(' ');
+  };
+  WB.ingForm = ingForm;
+
   function EnglishVerb(phrase) {
     const ws = phrase.split(' ').filter(Boolean);
     const head = ws[0] || phrase;
@@ -693,6 +793,7 @@ quit quit quit|shake shook shaken|slide slid slid|spin spun spun|split split spl
       b: with_(head), s: with_(thirdPersonSingular(head)), ed: with_(past), en: with_(participle),
       presentI: head === 'be' ? with_('am') : with_(head),
       pastI: head === 'be' ? with_('was') : with_(past),
+      ing: with_(ingForm(head)),
     };
   }
   WB.EnglishVerb = EnglishVerb;
@@ -708,9 +809,7 @@ quit quit quit|shake shook shaken|slide slid slid|spin spun spun|split split spl
     try {
       const r = await WB.translate(inf, 'de', 'en');
       const verbAlt = r.alternatives.find((a) => a.partOfSpeech === 'verb');
-      let phrase = (verbAlt ? verbAlt.word : r.text).toLowerCase();
-      phrase = trimPunct(phrase);
-      if (phrase.startsWith('to ')) phrase = phrase.slice(3);
+      const phrase = WB.normalizeEnglishVerb(verbAlt ? verbAlt.word : r.text);
       if (!phrase) return null;
       englishCache.set(inf, phrase);
       return EnglishVerb(phrase);

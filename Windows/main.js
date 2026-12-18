@@ -183,6 +183,15 @@ ipcMain.on('clipboard:write', (_e, text) => clipboard.writeText(String(text)));
 ipcMain.on('open:url', (_e, url) => openExternal(url));
 ipcMain.on('panel:hide', () => panel && panel.hide());
 ipcMain.on('panel:resize', (_e, height) => { if (panel) placePanel(height); });
+// Wider panel for pages with big tables (the adjective endings); back to 440 afterwards.
+ipcMain.on('panel:width', (_e, width) => {
+  if (!panel) return;
+  const area = anchor.area || screen.getPrimaryDisplay().workArea;
+  const w = Math.max(440, Math.min(Math.round(width), area.width - 24));
+  const [, h] = panel.getSize();
+  panel.setSize(w, h);
+  placePanel(h);
+});
 ipcMain.on('daily:show', () => { if (panel) panel.hide(); showDaily(); });
 ipcMain.on('daily:resize', (_e, height) => {
   if (!daily || daily.isDestroyed()) return;

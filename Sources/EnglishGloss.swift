@@ -29,6 +29,7 @@ struct EnglishVerb {
     var en: String { with(participle) }
     var presentI: String { base == "be" ? with("am") : b }
     var pastI: String { base == "be" ? with("was") : ed }
+    var ing: String { with(EnglishVerb.ingForm(base)) }
 
     // MARK: Meaning lookup
 
@@ -39,13 +40,42 @@ struct EnglishVerb {
         if let phrase = modalPhrase[inf] { return EnglishVerb(phrase) }
         if let hit = await MainActor.run(body: { cache[inf] }) { return EnglishVerb(hit) }
         guard let r = try? await TranslationService.translate(inf, from: "de", to: "en") else { return nil }
-        var phrase = r.alternatives.first { $0.partOfSpeech == "verb" }?.word ?? r.text
-        phrase = phrase.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-        if phrase.hasPrefix("to ") { phrase = String(phrase.dropFirst(3)) }
+        let phrase = normalize(r.alternatives.first { $0.partOfSpeech == "verb" }?.word ?? r.text)
         guard !phrase.isEmpty else { return nil }
         let p = phrase
         await MainActor.run { cache[inf] = p }
         return EnglishVerb(phrase)
+    }
+
+    /// Cleans up a translation into a bare English verb: "To plan" -> "plan", "I arrive" -> "arrive",
+    /// "getting started" -> "get started" (the backup translator sometimes answers like that).
+    static func normalize(_ raw: String) -> String {
+        var words = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            .split(separator: " ").map(String.init)
+        while let first = words.first, ["to", "i", "we", "you", "they", "he", "she", "it"].contains(first), words.count > 1 {
+            words.removeFirst()
+        }
+        if let head = words.first, head.count > 4, head.hasSuffix("ing"), !["sing", "bring", "ring", "spring", "swing", "sting", "string", "cling", "fling", "wring", "king", "thing"].contains(head) {
+            words[0] = unIng(head)
+        }
+        return words.joined(separator: " ")
+    }
+
+    /// getting -> get, making -> make, arriving -> arrive, opening -> open, dying -> die
+    static func unIng(_ w: String) -> String {
+        let stem = String(w.dropLast(3))
+        if ["dy", "ly", "ty"].contains(stem) { return String(stem.dropLast()) + "ie" }
+        let c = Array(stem)
+        let vowels = Set("aeiou")
+        guard c.count >= 2 else { return stem }
+        let last = c[c.count - 1], prev = c[c.count - 2]
+        if last == prev, !vowels.contains(last), !"lsfz".contains(last) { return String(stem.dropLast()) }   // getting -> get
+        if "vc".contains(last) || stem.hasSuffix("dg") { return stem + "e" }                                  // arriving -> arrive
+        if c.count == 2, vowels.contains(prev), !vowels.contains(last) { return stem + "e" }                    // using -> use
+        let groups = zip([" "] + c, c).filter { !vowels.contains($0.0) && vowels.contains($0.1) }.count
+        if c.count >= 3, groups == 1, !vowels.contains(last), vowels.contains(prev), !vowels.contains(c[c.count - 3]),
+           !"wxy".contains(last) { return stem + "e" }                                                           // making -> make
+        return stem
     }
 
     // Modal verbs work better as phrases ("be able to") in the compound tenses.
@@ -67,6 +97,16 @@ struct EnglishVerb {
         if ["s", "x", "z", "ch", "sh", "o"].contains(where: v.hasSuffix) { return v + "es" }
         if v.hasSuffix("y"), let c = v.dropLast().last, !"aeiou".contains(c) { return v.dropLast() + "ies" }
         return v + "s"
+    }
+
+    /// plan -> planning, make -> making, lie -> lying, see -> seeing
+    static func ingForm(_ v: String) -> String {
+        if v == "be" { return "being" }
+        if v.hasSuffix("ie") { return v.dropLast(2) + "ying" }
+        if v.hasSuffix("e"), !v.hasSuffix("ee"), !v.hasSuffix("ye"), !v.hasSuffix("oe"), v.count > 2 { return v.dropLast() + "ing" }
+        let doubled = regularPast(v)   // reuses the consonant-doubling rule: plan -> planned
+        if doubled.hasSuffix("ed"), doubled.count == v.count + 3, !v.hasSuffix("e") { return String(doubled.dropLast(2)) + "ing" }
+        return v + "ing"
     }
 
     static func regularPast(_ v: String) -> String {

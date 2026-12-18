@@ -81,6 +81,15 @@ async function phrase(text) {
 
   const entry = WB.sheetEntry({ search: 'hatte geplant', fromLang: 'de', translation: 'had planned', toLang: 'en', german: 'hatte geplant', analyzed: hp.analyzed, detected: hp.det });
   check('sheet grammar', entry.grammar, 'planen: plante, hat geplant – Plusquamperfekt (hatte geplant)');
+  // Verbs as adjectives
+  const formsOf = async (w) => { await pause(); const v = (await WB.analyzeGerman(w))[0].entries.find((e) => e.type === 'verb'); return WB.adjectiveForms(v, WB.EnglishVerb('plan')).map((f) => f.name + ':' + f.stem).join(', '); };
+  check('planen as adjective', await formsOf('planen'), 'Partizip I:planend, Partizip II:geplant, zu + Partizip I:zu planend');
+  check('anfangen as adjective', await formsOf('anfangen'), 'Partizip I:anfangend, Partizip II:angefangen, zu + Partizip I:anzufangend');
+  check('ankommen as adjective (sein-verb: no zu-form)', await formsOf('ankommen'), 'Partizip I:ankommend, Partizip II:angekommen');
+  check('lächeln Partizip I', WB.presentParticiple('lächeln'), 'lächelnd');
+  check('tun Partizip I', WB.presentParticiple('tun'), 'tuend');
+  check('English clean-up', ['getting started', 'I arrive', 'To plan', 'making', 'arriving', 'going'].map(WB.normalizeEnglishVerb).join('|'), 'get started|arrive|plan|make|arrive|go');
+  check('English -ing', ['plan', 'make', 'see', 'lie', 'arrive', 'be'].map(WB.ingForm).join('|'), 'planning|making|seeing|lying|arriving|being');
   check('version compare', WB.isNewer('1.10', '1.9') && !WB.isNewer('1.0', '1.0'), true);
   console.log('Wiktionary refusals (429) during the run:', refused);
   console.log(fails ? fails + ' FAILED' : 'all passed');

@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('api', {
   open: (url) => ipcRenderer.send('open:url', url),
   hide: () => ipcRenderer.send('panel:hide'),
   resize: (height) => ipcRenderer.send('panel:resize', height),
+  setWidth: (width) => ipcRenderer.send('panel:width', width),
   showDaily: () => ipcRenderer.send('daily:show'),
   dailyResize: (height) => ipcRenderer.send('daily:resize', height),
   dailyClose: () => ipcRenderer.send('daily:close'),
