@@ -72,7 +72,7 @@ struct ContentView: View {
                 Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
             }
 
-            if !model.alternatives.isEmpty { AlternativesView(alternatives: model.alternatives, target: model.target) }
+            if !model.alternatives.isEmpty { AlternativesView(alternatives: model.alternatives, sourceMeanings: model.sourceMeanings, target: model.target) }
 
             if !model.opposites.isEmpty { OppositesView(sets: model.opposites) }
 
@@ -223,6 +223,7 @@ struct TextBox<Content: View>: View {
 
 struct AlternativesView: View {
     let alternatives: [Alternative]
+    let sourceMeanings: [String: [String]]   // the same in the language that was looked up
     let target: String
 
     var body: some View {
@@ -234,10 +235,15 @@ struct AlternativesView: View {
                     Text(pos).font(.caption).foregroundStyle(.secondary)
                         .frame(width: 64, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(groups[pos]!.map { alt in
-                        if target == "de", let a = alt.article, ["der", "die", "das"].contains(a) { return "\(a) \(alt.word)" }
-                        return alt.word
-                    }.joined(separator: ", "))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(groups[pos]!.map { alt in
+                            if target == "de", let a = alt.article, ["der", "die", "das"].contains(a) { return "\(a) \(alt.word)" }
+                            return alt.word
+                        }.joined(separator: ", "))
+                        if let own = sourceMeanings[pos], !own.isEmpty {
+                            Text(own.joined(separator: ", ")).foregroundStyle(.secondary)
+                        }
+                    }
                     .font(.caption)
                     .textSelection(.enabled)
                     // Wrap onto as many lines as needed, and make the panel grow to fit them.

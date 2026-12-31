@@ -14,6 +14,7 @@ The panel closes when you press **Esc** or click anywhere else.
 To free up menu bar space, hold **⌘** and drag icons you don't need out of the menu bar, or turn some off in their apps' settings (iStat Menus has a lot of them).
 
 - **Input box** for a word or phrase, with **Translation** below. It translates as you type, or when you press Return.
+- **Other meanings** in both languages: the translations first, and below them similar words in the language you looked up (*einstellen*: set, adjust, hire… / anpassen, beenden…).
 - **Gegenteil (opposite)** for words that have a useful one: *faul ↔ fleißig*, *der Krieg ↔ der Frieden*. Click an opposite to look it up. Common textbook pairs are built in (`Sources/OppositePairs.swift`, one line per pair); further ones come from Wiktionary.
 - **Copy** and **Dictionary** buttons on both boxes. Dictionary shows definitions, synonyms and antonyms, with links to Dictionary.app, DWDS, Duden, Wiktionary, Merriam-Webster and others.
 - **German nouns** show their article in colour (**der** blue, **die** red, **das** green) and their plural. **Cases** opens the full declension table (Nom/Gen/Dat/Akk, singular and plural).

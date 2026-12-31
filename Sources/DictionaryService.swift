@@ -57,6 +57,17 @@ enum DictionaryService {
         return r
     }
 
+    /// Every synonym OpenThesaurus lists for exactly this word, without notes: "(sich) einrichten (auf)" -> "einrichten".
+    static func germanSynonyms(_ word: String) async -> Set<String> {
+        struct R: Decodable { struct S: Decodable { struct T: Decodable { let term: String }; let terms: [T] }; let synsets: [S] }
+        let url = Net.url("https://www.openthesaurus.de/synonyme/search", [("q", word), ("format", "application/json")])
+        guard let data = try? await Net.get(url), let r = try? JSONDecoder().decode(R.self, from: data) else { return [] }
+        let sets = r.synsets.map { $0.terms.map { t in
+            t.term.replacingOccurrences(of: #"\([^)]*\)"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        } }
+        return Set(sets.filter { $0.contains(word) }.flatMap { $0 }).subtracting([word])
+    }
+
     private static func openThesaurus(_ word: String) async -> [String] {
         struct R: Decodable { struct S: Decodable { struct T: Decodable { let term: String }; let terms: [T] }; let synsets: [S] }
         let url = Net.url("https://www.openthesaurus.de/synonyme/search", [("q", word), ("format", "application/json")])

@@ -86,7 +86,9 @@
           backTranslations: (e.reverse_translation || []).slice(0, 4) });
       }
     }
-    return { text: translated, detectedSource: r.src || sl, alternatives };
+    // Source-language words behind each translation: verb: set -> [setzen, einstellen, …], adjust -> […]
+    const reverse = (r.dict || []).map((d) => ({ partOfSpeech: d.pos, lists: (d.entry || []).slice(0, 12).map((e) => e.reverse_translation || []) }));
+    return { text: translated, detectedSource: r.src || sl, alternatives, reverse };
   }
 
   async function myMemory(text, sl, tl) {
@@ -967,6 +969,65 @@ quit quit quit|shake shook shaken|slide slid slid|spin spun spun|split split spl
     r.synonyms = uniq(r.synonyms); r.antonyms = uniq(r.antonyms);
     return r;
   }
+
+  /** Every synonym OpenThesaurus lists for exactly this word, without notes: "(sich) einrichten (auf)" -> "einrichten". */
+  async function germanSynonyms(word) {
+    try {
+      const r = await getJSON(url('https://www.openthesaurus.de/synonyme/search', [['q', word], ['format', 'application/json']]));
+      const sets = r.synsets.map((s) => s.terms.map((t) => t.term.replace(/\([^)]*\)/g, '').trim()));
+      return new Set(sets.filter((s) => s.includes(word)).flat().filter((t) => t !== word));
+    } catch (e) { return new Set(); }
+  }
+
+  // "Other meanings" in the language that was looked up: einstellen -> anpassen, beenden, …
+
+  /** The dictionary form: the typed word if Google lists it, else the word most translations share (lief -> laufen). */
+  WB.meaningBase = function (typed, lists) {
+    const all = lists.flat();
+    const same = all.find((w) => w.toLowerCase() === typed.toLowerCase());
+    if (same) return same;
+    let best = typed, most = 1;
+    for (const w of uniq(all)) { const n = all.filter((x) => x === w).length; if (n > most) { best = w; most = n; } }
+    return best;
+  };
+
+  /** Google's lists also hold words for unrelated senses (hire -> mieten), so German words must be known synonyms.
+   *  Without a synonym list, words shared by several translations count, then those of the main translation. */
+  WB.pickMeanings = function (base, typed, lists, synonyms, limit = 6) {
+    const skip = [base.toLowerCase(), typed.toLowerCase()];
+    const clean = lists.map((l) => l.filter((w) => !skip.includes(w.toLowerCase())));
+    // One word per translation first, so that different meanings are covered.
+    const mix = (ls) => { const out = []; const n = Math.max(0, ...ls.map((l) => l.length)); for (let i = 0; i < n; i++) for (const l of ls) if (i < l.length) out.push(l[i]); return uniq(out); };
+    if (synonyms.size) return mix(clean).filter((w) => synonyms.has(w)).slice(0, limit);
+    const shared = mix(clean).filter((w) => clean.filter((l) => l.includes(w)).length > 1);
+    return uniq(shared.concat(clean[0] || [])).slice(0, limit);
+  };
+
+  /** Synonyms from OpenThesaurus plus Wiktionary's synonyms, related words and broader terms (Haus: Gebäude). */
+  async function relatedWords(word) {
+    const [thesaurus, page] = await Promise.all([germanSynonyms(word), Wiktionary.wikitext(word)]);
+    const section = page ? WikiParse.germanSection(page) : '';
+    for (const name of ['Synonyme', 'Sinnverwandte Wörter', 'Oberbegriffe']) WikiParse.block(name, section).flatMap(WikiParse.links).forEach((w) => thesaurus.add(w));
+    return thesaurus;
+  }
+
+  /** Part of speech -> words to show below the translated meanings. */
+  WB.sourceMeanings = async function (text, language, groups) {
+    const out = {};
+    const typed = WB.germanHeadword(trimPunct(text));
+    for (const g of groups || []) {
+      const base = WB.meaningBase(typed, g.lists);
+      const picked = WB.pickMeanings(base, typed, g.lists, language === 'de' ? await relatedWords(base) : new Set());
+      if (!picked.length) continue;
+      out[g.partOfSpeech] = language !== 'de' ? picked : await Promise.all(picked.map(async (w) => {
+        if (!isUpper(w) || w.includes(' ')) return w;
+        const page = await Wiktionary.wikitext(w);
+        const n = page && WikiParse.grammarEntries(WikiParse.germanSection(page), w).find((e) => e.type === 'noun' && e.lemma === w);
+        return n && n.genders.length ? WB.nounArticles(n)[0] + ' ' + w : w;
+      }));
+    }
+    return out;
+  };
 
   async function openThesaurus(word) {
     try {

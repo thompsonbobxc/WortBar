@@ -13,6 +13,7 @@ struct TranslationResult {
     let text: String
     let detectedSource: String
     let alternatives: [Alternative]
+    var reverse: [ReverseGroup] = []   // source-language words behind each translation
 }
 
 /// Uses Google's free, key-less web endpoint. If Google refuses it (it rate-limits busy machines),
@@ -85,7 +86,10 @@ enum TranslationService {
                                         backTranslations: Array((e.reverse_translation ?? []).prefix(4))))
             }
         }
-        return TranslationResult(text: translated, detectedSource: r.src ?? sl, alternatives: alts)
+        return TranslationResult(text: translated, detectedSource: r.src ?? sl, alternatives: alts,
+                                 reverse: (r.dict ?? []).map { d in
+                                     ReverseGroup(partOfSpeech: d.pos, lists: (d.entry ?? []).prefix(12).map { $0.reverse_translation ?? [] })
+                                 })
     }
 
     private struct MyMemoryResponse: Decodable {

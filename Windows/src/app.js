@@ -18,7 +18,7 @@ const artClass = (g) => 'art-' + (['m', 'f', 'n'].includes(g) ? g : 'pl');
 const S = {
   source: api.storeGet('source') || 'auto',
   target: api.storeGet('target') || 'de',
-  input: '', output: '', outLang: null, detectedSource: '', alternatives: [], analyzed: [], detected: [], examples: [], opposites: [],
+  input: '', output: '', outLang: null, detectedSource: '', alternatives: [], sourceMeanings: {}, analyzed: [], detected: [], examples: [], opposites: [],
   translating: false, analyzing: false, error: null, translatedText: '', sentSearch: null, sheetStatus: null,
 };
 let run = 0;          // increases with every new lookup; older results are ignored
@@ -64,7 +64,7 @@ input.addEventListener('keydown', (e) => {
 });
 function clearAll() {
   run++;
-  input.value = ''; Object.assign(S, { input: '', output: '', outLang: null, alternatives: [], analyzed: [], detected: [], examples: [], opposites: [], error: null, detectedSource: '', translating: false, analyzing: false });
+  input.value = ''; Object.assign(S, { input: '', output: '', outLang: null, alternatives: [], sourceMeanings: {}, analyzed: [], detected: [], examples: [], opposites: [], error: null, detectedSource: '', translating: false, analyzing: false });
   autoGrow(); fillPickers(); render(); input.focus();
 }
 $('clearX').addEventListener('click', clearAll);
@@ -74,7 +74,7 @@ function schedule(delay = 450) {
   clearTimeout(debounce);
   S.sentSearch = null;
   const text = S.input.trim();
-  if (!text) { run++; Object.assign(S, { output: '', alternatives: [], analyzed: [], detected: [], examples: [], opposites: [], error: null, translating: false, analyzing: false }); render(); return; }
+  if (!text) { run++; Object.assign(S, { output: '', alternatives: [], sourceMeanings: {}, analyzed: [], detected: [], examples: [], opposites: [], error: null, translating: false, analyzing: false }); render(); return; }
   debounce = setTimeout(() => lookup(text), delay);
 }
 
@@ -97,8 +97,11 @@ async function lookup(text) {
   }
   if (my !== run) return;
   if (text !== S.translatedText) { S.examples = []; S.opposites = []; }
-  Object.assign(S, { output: r.text, outLang: to, detectedSource: r.detectedSource, alternatives: r.alternatives, error: null, translatedText: text, translating: false });
+  Object.assign(S, { output: r.text, outLang: to, detectedSource: r.detectedSource, alternatives: r.alternatives, sourceMeanings: {}, error: null, translatedText: text, translating: false });
   fillPickers(); render();
+
+  // Other meanings in the looked-up language (runs alongside the grammar)
+  WB.sourceMeanings(text, r.detectedSource, r.reverse).then((m) => { if (my === run) { S.sourceMeanings = m; render(); } });
 
   // German grammar
   const german = germanText();
@@ -145,7 +148,8 @@ function renderAlternatives() {
   for (const a of S.alternatives) (groups[a.partOfSpeech] = groups[a.partOfSpeech] || []).push(a);
   el.innerHTML = '<div class="section-title">Other meanings</div>' + Object.keys(groups).sort().map((pos) =>
     `<div class="alt-row"><span class="pos">${esc(pos)}</span><span>${esc(groups[pos].map((a) =>
-      outLang() === 'de' && ['der', 'die', 'das'].includes(a.article) ? a.article + ' ' + a.word : a.word).join(', '))}</span></div>`).join('');
+      outLang() === 'de' && ['der', 'die', 'das'].includes(a.article) ? a.article + ' ' + a.word : a.word).join(', '))}${
+      (S.sourceMeanings[pos] || []).length ? `<div class="alt-own">${esc(S.sourceMeanings[pos].join(', '))}</div>` : ''}</span></div>`).join('');
 }
 
 function renderOpposites() {

@@ -61,6 +61,13 @@ async function phrase(text) {
   const t = await WB.translate('responsibility', 'auto', 'de');
   check('responsibility → German', t.text, 'Verantwortung');
   console.log('     other meanings:', t.alternatives.map((a) => (a.article ? a.article + ' ' : '') + a.word).join(', '));
+  // Other meanings in the looked-up language
+  check('inflected base word', WB.meaningBase('lief', [['laufen', 'gehen'], ['gehen', 'laufen', 'wandern'], ['laufen']]), 'laufen');
+  check('unrelated senses left out', WB.pickMeanings('einstellen', 'einstellen', [['setzen', 'einstellen'], ['einstellen', 'anpassen'], ['mieten', 'einstellen']], new Set(['anpassen'])).join(), 'anpassen');
+  for (const [w, from, to, must, not] of [['einstellen', 'de', 'en', 'anpassen', 'mieten'], ['Haus', 'de', 'en', 'das Gebäude', 'Haus'], ['faul', 'de', 'en', 'träge', 'faul'], ['Häuser', 'de', 'en', 'das Gebäude', 'das Haus'], ['responsibility', 'en', 'de', 'obligation', 'responsibility']]) {
+    await pause(); const tr = await WB.translate(w, from, to); const m = await WB.sourceMeanings(w, from, tr.reverse); const all = Object.values(m).flat();
+    console.log('     ' + w + ':', JSON.stringify(m)); check('own-language meanings of ' + w, all.includes(must) && !all.includes(not), true);
+  }
   const an = await WB.analyzeGerman(t.text);
   const ex = await WB.examplesForLookup(t.text, 'responsibility', an, WB.detectTenses(t.text, an), 'en');
   check('examples found', ex.length, 2); ex.forEach((e) => console.log('     ' + e.german + ' | ' + e.translation + ' | bold: ' + e.matches));

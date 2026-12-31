@@ -13,6 +13,8 @@ final class LookupModel: ObservableObject {
     @Published var output = ""
     @Published var detectedSource = ""
     @Published var alternatives: [Alternative] = []
+    /// Other meanings in the language that was looked up, by part of speech.
+    @Published var sourceMeanings: [String: [String]] = [:]
     /// Example sentences, shown for single words and short phrases (not whole sentences).
     @Published var examples: [ExampleSentence] = []
     /// "das Gegenteil" of the looked-up word, when it has a useful one.
@@ -52,7 +54,7 @@ final class LookupModel: ObservableObject {
     }
 
     func clear() {
-        input = ""; output = ""; alternatives = []; analyzed = []; examples = []; opposites = []; error = nil; detectedSource = ""
+        input = ""; output = ""; alternatives = []; sourceMeanings = [:]; analyzed = []; examples = []; opposites = []; error = nil; detectedSource = ""
     }
 
     func translateNow() { scheduleTranslate(delay: 0) }
@@ -62,7 +64,7 @@ final class LookupModel: ObservableObject {
         sentSearch = nil
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
-            output = ""; alternatives = []; analyzed = []; examples = []; opposites = []; error = nil
+            output = ""; alternatives = []; sourceMeanings = [:]; analyzed = []; examples = []; opposites = []; error = nil
             return
         }
         let (src, tgt) = (source, target)
@@ -75,12 +77,17 @@ final class LookupModel: ObservableObject {
                 let r = try await TranslationService.translate(text, from: src, to: tgt)
                 guard !Task.isCancelled else { return }
                 if text != self.translatedText { self.examples = []; self.opposites = [] }
+                self.sourceMeanings = [:]
                 self.output = r.text
                 self.detectedSource = r.detectedSource
                 self.alternatives = r.alternatives
                 self.error = nil
                 self.translatedText = text
+                async let meanings = SourceMeanings.find(text, language: r.detectedSource, groups: r.reverse)
                 await self.analyzeGerman()
+                let found = await meanings
+                guard !Task.isCancelled else { return }
+                self.sourceMeanings = found
                 await self.loadOpposites(for: text)
                 guard !Task.isCancelled else { return }
                 await self.loadExamples(for: text)

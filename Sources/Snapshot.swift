@@ -38,6 +38,7 @@ enum Snapshot {
                 try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
             }
             print("examples:", model.examples.map { "\($0.german) | \($0.translation)" })
+            print("source meanings:", model.sourceMeanings)
             print("alternatives:", model.alternatives.count, "height:", size.height)
             exit(0)
         }
