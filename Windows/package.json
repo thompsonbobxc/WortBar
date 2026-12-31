@@ -1,7 +1,7 @@
 {
   "name": "wortbar",
   "productName": "WortBar",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "German dictionary in the Windows system tray: translation, articles, cases, tenses and examples.",
   "main": "main.js",
   "author": "thompsonbobxc",
