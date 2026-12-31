@@ -350,7 +350,10 @@
           ['action', 'opensearch'], ['search', word], ['profile', 'fuzzy'], ['limit', '5'], ['format', 'json'],
         ]));
         const w = word.toLowerCase();
-        return (json[1] || []).find((t) => !t.includes(' ') && t.toLowerCase() !== w && editDistance(t.toLowerCase(), w) <= 2) || null;
+        const titles = json[1] || [];
+        // The word does have a page; it only looked missing because a request failed.
+        if (titles.some((t) => t.toLowerCase() === w)) return null;
+        return titles.find((t) => !t.includes(' ') && editDistance(t.toLowerCase(), w) <= 2) || null;
       } catch (e) { return null; }
     },
 
@@ -636,6 +639,11 @@
     return null;
   }
 
+  // Verb forms that are not a tense of their own, and the tense the conjugation table opens on for them.
+  WB.NONFINITE = { 'Partizip II': { english: 'past participle', table: 'Perfekt' }, Infinitiv: { english: 'infinitive', table: 'Präsens' } };
+  /** The tense to open the table on; a lone participle ("gemeint") belongs to the Perfekt. */
+  WB.tableTense = (d) => (d ? (WB.NONFINITE[d.tenses[0]] || { table: d.tenses[0] }).table : null);
+
   /** Verbs in the German text with their tense, e.g. "hatte geplant" -> planen, Plusquamperfekt. */
   WB.detectTenses = function (text, analyzed) {
     const tokens = letterTokens(text);
@@ -690,18 +698,18 @@
       } else if ((w = aux('werden', 'Konjunktiv II')) && perfectHelper) {
         add(v, 'Konjunktiv II Perfekt', w.aux.persons, [w.token, lowerSet.has('sein') ? 'sein' : 'haben'], p);
       } else if ((a = aux('haben', 'Präteritum') || aux('sein', 'Präteritum'))) {
-        if (statePassive(a.aux, v)) add(v, 'Präteritum', a.aux.persons, [a.token], p, { note: 'state passive', voice: 'statePassive' });
+        if (statePassive(a.aux, v)) add(v, 'Präteritum', a.aux.persons, [a.token], p, { note: 'Zustandspassiv (state passive)', voice: 'statePassive' });
         else add(v, 'Plusquamperfekt', a.aux.persons, [a.token], p);
       } else if ((a = aux('haben', 'Konjunktiv II') || aux('sein', 'Konjunktiv II'))) {
-        if (statePassive(a.aux, v)) add(v, 'Konjunktiv II', a.aux.persons, [a.token], p, { note: 'state passive', voice: 'statePassive' });
+        if (statePassive(a.aux, v)) add(v, 'Konjunktiv II', a.aux.persons, [a.token], p, { note: 'Zustandspassiv (state passive)', voice: 'statePassive' });
         else add(v, 'Konjunktiv II Perfekt', a.aux.persons, [a.token], p);
       } else if ((a = aux('haben', 'Präsens') || aux('sein', 'Präsens'))) {
-        if (statePassive(a.aux, v)) add(v, 'Präsens', a.aux.persons, [a.token], p, { note: 'state passive', voice: 'statePassive' });
+        if (statePassive(a.aux, v)) add(v, 'Präsens', a.aux.persons, [a.token], p, { note: 'Zustandspassiv (state passive)', voice: 'statePassive' });
         else add(v, 'Perfekt', a.aux.persons, [a.token], p);
       } else if ((w = aux('werden', 'Präsens'))) {
-        add(v, 'Präsens', w.aux.persons, [w.token], p, { note: 'passive', voice: 'passive' });
+        add(v, 'Präsens', w.aux.persons, [w.token], p, { note: 'Passiv (passive)', voice: 'passive' });
       } else if ((w = aux('werden', 'Präteritum'))) {
-        add(v, 'Präteritum', w.aux.persons, [w.token], p, { note: 'passive', voice: 'passive' });
+        add(v, 'Präteritum', w.aux.persons, [w.token], p, { note: 'Passiv (passive)', voice: 'passive' });
       }
     }
 
@@ -714,17 +722,39 @@
       else if ((m = finiteModal(lower, verbsByToken))) add(v, m.tense, m.persons, [m.token], inf, { note: 'with modal verb ' + m.modal, modal: m.modal });
     }
 
+    // The dictionary form on its own or after "zu", rather than "wir planen".
+    const isBareInfinitive = (t) => tokens.length === 1 || lower.some((x, i) => i > 0 && x === t && lower[i - 1] === 'zu');
+
     // 3. Single finite verbs ("plante", "geht", "fange … an").
     for (const [token, verbs] of verbsByToken) {
       if (used.has(token)) continue;
       for (const v of verbs) {
         if (used.has(v.infinitive.toLowerCase())) continue;
-        if (tokens.length === 1 && token === v.infinitive.toLowerCase()) continue;
+        if (token === v.infinitive.toLowerCase() && isBareInfinitive(token)) continue;
         if (results.length && (HELPERS.has(v.infinitive) || MODALS.has(v.infinitive))) continue;
         const match = finiteMatch(token, v, lowerSet);
         if (match) results.push({ verb: v, tenses: match.tenses, persons: narrow(match.persons, lower), form: match.form,
           note: null, voice: 'active', modal: null, helperTokens: new Set(), participleToken: null });
       }
+    }
+
+    // 4. Forms without a helper verb: "gemeint" (Partizip II), "meinen" / "zu meinen" (Infinitiv).
+    for (const v of allVerbs) {
+      const inf = v.infinitive.toLowerCase(), p = WB.verbParticiple(v).toLowerCase();
+      const perfect = (WB.verbAuxiliary(v) === 'sein' ? 'ist' : 'hat') + ' ' + WB.verbParticiple(v);
+      const isParticiple = !!p && lowerSet.has(p);
+      const known = results.find((r) => r.verb.infinitive === v.infinitive);
+      if (known) {
+        // "besucht" on its own is er besucht (Präsens) or the participle of hat besucht.
+        if (tokens.length === 1 && isParticiple) { known.tenses.push('Partizip II'); known.note = 'or as in: ' + perfect; }
+        continue;
+      }
+      if (used.has(inf) || (results.length && HELPERS.has(inf))) continue;
+      const isInfinitive = lowerSet.has(inf) && isBareInfinitive(inf);
+      if (!isInfinitive && !isParticiple) continue;
+      results.push({ verb: v, tenses: [...(isInfinitive ? ['Infinitiv'] : []), ...(isParticiple ? ['Partizip II'] : [])], persons: [],
+        form: isInfinitive ? inf : p, note: isParticiple ? 'as in: ' + perfect : 'dictionary form',
+        voice: 'active', modal: null, helperTokens: new Set(), participleToken: null });
     }
     return results;
   };
@@ -842,8 +872,10 @@ quit quit quit|shake shook shaken|slide slid slid|spin spun spun|split split spl
     if (englishCache.has(inf)) return EnglishVerb(englishCache.get(inf));
     try {
       const r = await WB.translate(inf, 'de', 'en');
-      const verbAlt = r.alternatives.find((a) => a.partOfSpeech === 'verb');
-      const phrase = WB.normalizeEnglishVerb(verbAlt ? verbAlt.word : r.text);
+      // The main translation when it is one of the verb meanings (meinen: mean), else the first verb meaning.
+      const meanings = r.alternatives.filter((a) => a.partOfSpeech === 'verb').map((a) => a.word);
+      const main = WB.normalizeEnglishVerb(r.text);
+      const phrase = meanings.includes(main) ? main : WB.normalizeEnglishVerb(meanings[0] || r.text);
       if (!phrase) return null;
       englishCache.set(inf, phrase);
       return EnglishVerb(phrase);
@@ -919,6 +951,8 @@ quit quit quit|shake shook shaken|slide slid slid|spin spun spun|split split spl
       const m = table[d.modal] && table[d.modal][tense];
       if (m) return subject + ' ' + m + ' ' + v.b;
     }
+    if (tense === 'Partizip II') return v.en;
+    if (tense === 'Infinitiv') return 'to ' + v.b;
     if (d.voice === 'passive') {
       const be = tense === 'Präteritum' ? (person === 'ich' || third ? 'was' : 'were')
         : (person === 'ich' ? 'am being' : third ? 'is being' : 'are being');
@@ -1133,19 +1167,23 @@ quit quit quit|shake shook shaken|slide slid slid|spin spun spun|split split spl
         const forms = new Set([e.infinitive.toLowerCase()]);
         for (const t of WB.tenses(e)) for (const r of t.rows) for (const part of r.form.split(' ')) forms.add(part.toLowerCase().replace(/!/g, ''));
         for (const a of AUX_WORDS) if (a !== e.infinitive.toLowerCase()) forms.delete(a);
+        for (const p of ['sie', 'wir', 'ihr']) forms.delete(p);   // from "planen Sie!"
+        if (e.infinitive === 'meinen') { forms.delete('meine'); forms.delete('meinen'); }   // almost always "my"
         verbForms.set(e.infinitive, forms);
       } else if (e.type === 'noun') nouns.add(e.lemma);
     }
     const n = german.split(' ').length;
     const lowerG = german.toLowerCase();
     const queries = [];
-    if (detected.length === 1 && (found.length <= 2 || n <= 2)) {
+    if (detected.length === 1 && !WB.NONFINITE[detected[0].tenses[0]] && (found.length <= 2 || n <= 2)) {
       queries.push([detected[0].verb.infinitive, false]);
     } else if (found.length === 1 && (n === 1 || /^(der|die|das) /.test(lowerG))) {
       queries.push([WB.baseForm(found[0].entries[0]) || found[0].word, false]);
     }
     if (n > 1) queries.push([trimPunct(german), true]);
     if (found[0] && WB.baseForm(found[0].entries[0])) queries.push([WB.baseForm(found[0].entries[0]), false]);
+    // Last resort for a single word: the form as typed ("gemeint").
+    if (n === 1 && queries.length) queries.push([trimPunct(german), true]);
     if (!queries.length) queries.push([german, false]);
 
     const seen = new Set();
@@ -1254,16 +1292,23 @@ quit quit quit|shake shook shaken|slide slid slid|spin spun spun|split split spl
     'für', 'bei', 'nach', 'aus', 'um', 'so', 'wie', 'als', 'auch', 'noch', 'schon', 'sehr', 'dass', 'ob',
     'mein', 'dein', 'sein', 'kein', 'keine', 'meine', 'deine', 'seine', 'ja', 'nein']);
 
-  /** Wiktionary grammar for the words of a German text (at most 6 words). */
+  /** Wiktionary grammar for the words of a German text (at most 8 words). */
   WB.analyzeGerman = async function (text) {
     if (!text) return [];
     const tokens = letterTokens(text).filter((t) => t.length > 1);
     let ws = tokens.length === 1 ? tokens : tokens.filter((t) => !SKIP_WORDS.has(t.toLowerCase()));
     if (!ws.length) ws = tokens;
-    ws = uniq(ws).slice(0, 6);
+    ws = uniq(ws);
+    if (ws.length > 8) {
+      // Long sentences: keep the last word (often the verb: "… ist … gemeint") and lower-case words before nouns.
+      const rest = ws.slice(0, -1);
+      const keep = new Set([ws[ws.length - 1], ...rest.filter(isLower), ...rest.filter((w) => !isLower(w))].slice(0, 8));
+      ws = ws.filter((w) => keep.has(w));
+    }
     const results = await Promise.all(ws.map((w) => Wiktionary.analyze(w)));
     const resolved = await Wiktionary.resolveSeparableVerbs(results, text);
-    return resolved.filter((w) => w.entries.length);
+    // Keep corrected words without a grammar table too ("überhaubt" -> the adverb "überhaupt").
+    return resolved.filter((w) => w.entries.length || w.correctedFrom);
   };
 
   /** Applies spelling corrections ("geplannt" -> "geplant") to the German text. */

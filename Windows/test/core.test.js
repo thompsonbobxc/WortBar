@@ -38,6 +38,26 @@ async function phrase(text) {
     check(text + ': tense', r.d && r.d.tenses[0], tense);
     if (en) check(text + ': English', r.english, en);
   }
+  // Every verb form is named, and the tense table opens on it
+  for (const [text, inf, tenses, table, en] of [
+    ['gemeint', 'meinen', 'Partizip II', 'Perfekt', 'meant'],
+    ['meinen', 'meinen', 'Infinitiv', 'Präsens', 'to mean'],
+    ['zu planen', 'planen', 'Infinitiv', 'Präsens', null],
+    ['wir planen', 'planen', 'Präsens', 'Präsens', 'we plan'],
+    ['besucht', 'besuchen', 'Präsens,Imperativ,Partizip II', 'Präsens', null],
+    ['gegangen', 'gehen', 'Partizip II', 'Perfekt', 'gone'],
+    ['ging', 'gehen', 'Präteritum', 'Präteritum', null],
+    ['Damit ist der intensive Einsatz digitaler Technologien in der Arbeitswelt gemeint.', 'meinen', 'Präsens', 'Präsens', 'he/she/it is meant'],
+  ]) {
+    await pause(); const r = await phrase(text); const d = r.det.find((x) => x.verb.infinitive === inf);
+    check(text + ': form', d && d.tenses.join(), tenses); check(text + ': table opens on', WB.tableTense(d), table);
+    if (en) check(text + ': English', r.english, en);
+    console.log('     ' + r.det.map((x) => x.verb.infinitive + ' | ' + x.form + ' | ' + x.persons + ' | ' + x.note).join(' ;; '));
+  }
+  await pause(); const gem = await phrase('gemeint');
+  const gex = await WB.examplesForLookup('gemeint', 'gemeint', gem.analyzed, gem.det, 'en');
+  gex.forEach((e) => console.log('     ' + e.german + ' | ' + e.translation + ' | bold: ' + e.matches));
+  check('gemeint examples: not "my"', gex.length > 0 && gex.every((e) => !e.matches.some((m) => /^meinen?$/.test(m))), true);
   await pause(); const haus = await WB.analyzeGerman('Häuser');
   const n = haus[0].entries.find((e) => e.type === 'noun');
   check('Häuser → lemma', n.lemma, 'Haus'); check('Häuser → article', WB.nounArticles(n).join(), 'das'); check('Häuser → plural', WB.nounPlural(n), 'Häuser');
@@ -49,6 +69,10 @@ async function phrase(text) {
   check('schön → comparative', schoen[0].entries.find((e) => e.type === 'adjective').comparative, 'schöner');
   await pause(); const typo = await WB.analyzeGerman('geplannt');
   check('geplannt → correction', typo[0] && typo[0].word, 'geplant');
+  await pause(); const adverb = await WB.analyzeGerman('überhaubt');
+  check('überhaubt → correction to an adverb', adverb[0] && adverb[0].correctedFrom + ' → ' + adverb[0].word, 'überhaubt → überhaupt');
+  check('überhaupt → no correction', (await WB.analyzeGerman('überhaupt')).length, 0);
+  check('existing word → no suggestion', await WB.Wiktionary.spellingSuggestion('überhaupt'), null);
   await pause(); const plan = (await WB.analyzeGerman('planen'))[0].entries[0];
   const k2p = WB.tenses(plan).find((t) => t.name === 'Konjunktiv II Perfekt');
   check('planen Konj II Perf ich', k2p.rows[0].form, 'hätte geplant');

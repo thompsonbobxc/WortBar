@@ -157,8 +157,10 @@ actor Wiktionary {
               let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
               json.count > 1, let titles = json[1] as? [String] else { return nil }
         let w = word.lowercased()
+        // The word does have a page; it only looked missing because a request failed.
+        if titles.contains(where: { $0.lowercased() == w }) { return nil }
         return titles.first { t in
-            !t.contains(" ") && t.lowercased() != w && Self.editDistance(t.lowercased(), w) <= 2
+            !t.contains(" ") && Self.editDistance(t.lowercased(), w) <= 2
         }
     }
 

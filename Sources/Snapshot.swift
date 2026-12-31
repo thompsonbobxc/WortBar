@@ -18,7 +18,12 @@ enum Snapshot {
             let verb = model.analyzed.flatMap(\.entries).compactMap { e -> VerbInfo? in if case .verb(let v) = e { return v } else { return nil } }.first
             var english: EnglishVerb? = nil
             if let verb { english = await EnglishVerb.lookup(germanInfinitive: verb.infinitive) }
-            let root: AnyView = ProcessInfo.processInfo.environment["WORTBAR_SNAPSHOT_VIEW"] == "endings" && verb != nil
+            // …_VIEW=tenses: the conjugation table, opened on the detected tense.
+            let view0 = ProcessInfo.processInfo.environment["WORTBAR_SNAPSHOT_VIEW"]
+            let root: AnyView = view0 == "tenses" && verb != nil
+                ? AnyView(ConjugationView(verb: verb!, initialTense: model.detection(for: verb!)?.tableTense)
+                    .background(Color(nsColor: .windowBackgroundColor)))
+                : ProcessInfo.processInfo.environment["WORTBAR_SNAPSHOT_VIEW"] == "endings" && verb != nil
                 ? AnyView(AdjectiveEndingsView(verb: verb!.infinitive, forms: Conjugator.adjectiveForms(for: verb!, english: english))
                     .background(Color(nsColor: .windowBackgroundColor)))
                 : AnyView(ContentView().environmentObject(model))
@@ -38,6 +43,7 @@ enum Snapshot {
                 try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
             }
             print("examples:", model.examples.map { "\($0.german) | \($0.translation)" })
+            print("verb forms:", model.detectedVerbs.map { "\($0.verb.infinitive): \($0.tenses.joined(separator: " or ")) | \($0.form) | \($0.note ?? "") | table: \($0.tableTense)" })
             print("source meanings:", model.sourceMeanings)
             print("alternatives:", model.alternatives.count, "height:", size.height)
             exit(0)

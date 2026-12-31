@@ -40,7 +40,10 @@ struct EnglishVerb {
         if let phrase = modalPhrase[inf] { return EnglishVerb(phrase) }
         if let hit = await MainActor.run(body: { cache[inf] }) { return EnglishVerb(hit) }
         guard let r = try? await TranslationService.translate(inf, from: "de", to: "en") else { return nil }
-        let phrase = normalize(r.alternatives.first { $0.partOfSpeech == "verb" }?.word ?? r.text)
+        // The main translation when it is one of the verb meanings (meinen: mean), else the first verb meaning.
+        let meanings = r.alternatives.filter { $0.partOfSpeech == "verb" }.map(\.word)
+        let main = normalize(r.text)
+        let phrase = meanings.contains(main) ? main : normalize(meanings.first ?? r.text)
         guard !phrase.isEmpty else { return nil }
         let p = phrase
         await MainActor.run { cache[inf] = p }
@@ -232,6 +235,9 @@ extension EnglishGloss {
             ]
             if let m = table[modal]?[d.tense] { return "\(subject) \(m) \(v.b)" }
         }
+
+        if d.tense == "Partizip II" { return v.en }
+        if d.tense == "Infinitiv" { return "to \(v.b)" }
 
         switch d.voice {
         case .passive:

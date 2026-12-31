@@ -53,7 +53,7 @@ struct GrammarSection: View {
                     }
                 }
             }
-            .frame(maxHeight: 220)
+            .frame(maxHeight: 270)
             .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -158,7 +158,7 @@ struct VerbRow: View {
             Button("Tenses") { showTenses = true }
                 .controlSize(.small)
                 .popover(isPresented: $showTenses, arrowEdge: .trailing) {
-                    ConjugationView(verb: verb, initialTense: detected?.tense)
+                    ConjugationView(verb: verb, initialTense: detected?.tableTense)
                 }
         }
         .task(id: detected?.id) {
@@ -168,7 +168,9 @@ struct VerbRow: View {
 
     /// "Plusquamperfekt · past perfect", who it refers to, and the English meaning.
     @ViewBuilder private func tenseInfo(_ d: DetectedVerb) -> some View {
-        let englishNames = d.tenses.compactMap { name in Conjugator.tenses(for: verb).first { $0.name == name }?.english }
+        let englishNames = d.tenses.compactMap { name in
+            DetectedVerb.nonfinite[name]?.english ?? Conjugator.tenses(for: verb).first { $0.name == name }?.english
+        }
         HStack(spacing: 5) {
             Text(d.tenses.joined(separator: " or "))
                 .font(.caption.weight(.semibold))
@@ -179,7 +181,7 @@ struct VerbRow: View {
             }
         }
         .padding(.top, 2)
-        Text("\(d.form) · \(d.persons.joined(separator: ", "))\(d.note.map { " · \($0)" } ?? "")")
+        Text([d.form, d.persons.joined(separator: ", "), d.note ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
             .font(.caption).foregroundStyle(.secondary)
         if let english {
             Text("“\(EnglishGloss.describe(d, verb: english))”").font(.caption).italic()

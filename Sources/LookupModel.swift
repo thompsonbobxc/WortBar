@@ -263,12 +263,14 @@ final class LookupModel: ObservableObject {
                                 "waren", "wart", "wäre", "wärst", "wären", "wäret", "werde", "wirst", "wird", "werden",
                                 "werdet", "würde", "würdest", "würden", "würdet", "sei", "seiest", "seien", "habest", "werdest"]
                                 .filter { $0 != v.infinitive.lowercased() })
+                forms.subtract(["sie", "wir", "ihr"])   // from "planen Sie!"
+                if v.infinitive == "meinen" { forms.subtract(["meine", "meinen"]) }   // almost always "my"
                 verbForms[v.infinitive] = forms
             case .noun(let n): nouns.insert(n.lemma)
             default: break
             }
         } }
-        if detectedVerbs.count == 1, found.count <= 2 || german.split(separator: " ").count <= 2 {
+        if detectedVerbs.count == 1, !detectedVerbs[0].isNonfinite, found.count <= 2 || german.split(separator: " ").count <= 2 {
             queries.append((detectedVerbs[0].verb.infinitive, false))
         } else if found.count == 1, let lemma = Self.baseForm(found[0].entries.first) ?? found.first?.word,
                   german.split(separator: " ").count == 1 || german.lowercased().hasPrefix("der ")
@@ -277,6 +279,8 @@ final class LookupModel: ObservableObject {
         }
         if german.split(separator: " ").count > 1 { queries.append((german.trimmingCharacters(in: .punctuationCharacters), true)) }
         if let main = found.first, let lemma = Self.baseForm(main.entries.first) { queries.append((lemma, false)) }
+        // Last resort for a single word: the form as typed ("gemeint").
+        if !german.contains(" "), !queries.isEmpty { queries.append((german.trimmingCharacters(in: .punctuationCharacters), true)) }
         if queries.isEmpty { queries.append((german, false)) }
 
         var seen = Set<String>()
@@ -314,7 +318,14 @@ final class LookupModel: ObservableObject {
         let tokens = text.components(separatedBy: CharacterSet.letters.inverted).filter { $0.count > 1 }
         var words = tokens.count == 1 ? tokens : tokens.filter { !Self.skipWords.contains($0.lowercased()) }
         if words.isEmpty { words = tokens }
-        words = Array(words.uniqued().prefix(6))
+        words = words.uniqued()
+        if words.count > 8 {
+            // Long sentences: keep the last word (often the verb: "… ist … gemeint") and lower-case words before nouns.
+            let ranked = [words[words.count - 1]] + words.dropLast().filter { $0.first?.isLowercase == true }
+                + words.dropLast().filter { $0.first?.isLowercase != true }
+            let keep = Set(ranked.prefix(8))
+            words = words.filter(keep.contains)
+        }
 
         isAnalyzing = true
         defer { isAnalyzing = false }
@@ -329,6 +340,7 @@ final class LookupModel: ObservableObject {
         guard !Task.isCancelled else { return }
         let resolved = await Wiktionary.shared.resolveSeparableVerbs(results, text: text)
         guard !Task.isCancelled else { return }
-        analyzed = resolved.filter { !$0.entries.isEmpty }
+        // Keep corrected words without a grammar table too ("überhaubt" -> the adverb "überhaupt").
+        analyzed = resolved.filter { !$0.entries.isEmpty || $0.correctedFrom != nil }
     }
 }

@@ -217,10 +217,10 @@ function renderGrammar() {
       const d = S.detected.find((x) => x.verb.infinitive === e.infinitive);
       let tense = '';
       if (d) {
-        const names = d.tenses.map((n) => (WB.tenses(e).find((t) => t.name === n) || {}).english).filter(Boolean);
+        const names = d.tenses.map((n) => (WB.NONFINITE[n] || WB.tenses(e).find((t) => t.name === n) || {}).english).filter(Boolean);
         const ev = englishFor(e.infinitive, render);
         tense = `<div style="margin-top:3px"><span class="pill">${esc(d.tenses.join(' or '))}</span><span class="sub">${esc(names.join(' / '))}</span></div>
-          <div class="sub">${esc(d.form)} · ${esc(d.persons.join(', '))}${d.note ? ' · ' + esc(d.note) : ''}</div>
+          <div class="sub">${esc([d.form, d.persons.join(', '), d.note].filter(Boolean).join(' · '))}</div>
           ${ev ? `<div class="gloss">“${esc(WB.describe(d, ev))}”</div>` : ''}`;
       }
       html += `<div class="row"><span class="kind">Verb</span><div class="main"><div class="head">${esc(e.infinitive)}</div>
@@ -249,7 +249,7 @@ function renderGrammar() {
   el.querySelectorAll('[data-tenses]').forEach((b) => b.addEventListener('click', () => {
     const v = rows[+b.dataset.tenses];
     const d = S.detected.find((x) => x.verb.infinitive === v.infinitive);
-    openTenses(v, d && d.tenses[0]);
+    openTenses(v, WB.tableTense(d));
   }));
 }
 
@@ -514,7 +514,7 @@ api.on('snapshot:run', async (text, view) => {
   for (let i = 0; i < 120 && !idle(); i++) await new Promise((r) => setTimeout(r, 250));
   await new Promise((r) => setTimeout(r, 3500));   // examples load last
   const rows = visibleRows();
-  if (view === 'tenses') { const v = rows.find((e) => e.type === 'verb'); const d = v && S.detected.find((x) => x.verb.infinitive === v.infinitive); if (v) openTenses(v, d && d.tenses[0]); }
+  if (view === 'tenses') { const v = rows.find((e) => e.type === 'verb'); const d = v && S.detected.find((x) => x.verb.infinitive === v.infinitive); if (v) openTenses(v, WB.tableTense(d)); }
   if (view === 'endings') { const v = rows.find((e) => e.type === 'verb'); if (v) { await WB.englishVerb(v.infinitive); openEndings(v); } }
   if (view === 'cases') { const n = rows.find((e) => e.type === 'noun'); if (n) openCases(n); }
   if (view === 'dictionary') { openDictionary(S.output, outLang()); }

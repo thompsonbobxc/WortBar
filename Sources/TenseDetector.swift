@@ -4,10 +4,10 @@ import Foundation
 /// e.g. "hatte geplant" -> planen, Plusquamperfekt, ich / er/sie/es.
 struct DetectedVerb: Identifiable, Hashable {
     let verb: VerbInfo
-    let tenses: [String]          // Conjugator tense names; more than one when the form is ambiguous
+    var tenses: [String]          // Conjugator tense names (or "Partizip II" / "Infinitiv"); more than one when ambiguous
     let persons: [String]         // "ich", "er/sie/es", …
     let form: String              // the words in the text, e.g. "hatte geplant"
-    let note: String?             // e.g. "with modal verb können", "passive"
+    var note: String?             // e.g. "with modal verb können", "passive"
     var voice: Voice = .active
     var modal: String? = nil      // "können" in "ich kann schwimmen"
     enum Voice: Hashable { case active, passive, statePassive }
@@ -15,6 +15,13 @@ struct DetectedVerb: Identifiable, Hashable {
     let participleToken: String?  // lower-cased participle token, if any
     var id: String { verb.infinitive + "|" + form }
     var tense: String { tenses.first ?? "" }
+    /// A participle or infinitive without a helper verb: a verb form, but not a tense of its own.
+    var isNonfinite: Bool { DetectedVerb.nonfinite[tense] != nil }
+    /// The tense the conjugation table opens on; a lone participle ("gemeint") belongs to the Perfekt.
+    var tableTense: String { DetectedVerb.nonfinite[tense]?.table ?? tense }
+    static let nonfinite: [String: (english: String, table: String)] = [
+        "Partizip II": ("past participle", "Perfekt"), "Infinitiv": ("infinitive", "Präsens"),
+    ]
 }
 
 enum TenseDetector {
@@ -105,18 +112,18 @@ enum TenseDetector {
                 let h = lowerSet.contains("sein") ? "sein" : "haben"
                 add(v, "Konjunktiv II Perfekt", w.aux.persons, helpers: [w.token, h], participle: p)
             } else if let a = aux("haben", "Präteritum") ?? aux("sein", "Präteritum") {
-                if statePassive(a.aux, v) { add(v, "Präteritum", a.aux.persons, helpers: [a.token], participle: p, note: "state passive", voice: .statePassive) }
+                if statePassive(a.aux, v) { add(v, "Präteritum", a.aux.persons, helpers: [a.token], participle: p, note: "Zustandspassiv (state passive)", voice: .statePassive) }
                 else { add(v, "Plusquamperfekt", a.aux.persons, helpers: [a.token], participle: p) }
             } else if let a = aux("haben", "Konjunktiv II") ?? aux("sein", "Konjunktiv II") {
-                if statePassive(a.aux, v) { add(v, "Konjunktiv II", a.aux.persons, helpers: [a.token], participle: p, note: "state passive", voice: .statePassive) }
+                if statePassive(a.aux, v) { add(v, "Konjunktiv II", a.aux.persons, helpers: [a.token], participle: p, note: "Zustandspassiv (state passive)", voice: .statePassive) }
                 else { add(v, "Konjunktiv II Perfekt", a.aux.persons, helpers: [a.token], participle: p) }
             } else if let a = aux("haben", "Präsens") ?? aux("sein", "Präsens") {
-                if statePassive(a.aux, v) { add(v, "Präsens", a.aux.persons, helpers: [a.token], participle: p, note: "state passive", voice: .statePassive) }
+                if statePassive(a.aux, v) { add(v, "Präsens", a.aux.persons, helpers: [a.token], participle: p, note: "Zustandspassiv (state passive)", voice: .statePassive) }
                 else { add(v, "Perfekt", a.aux.persons, helpers: [a.token], participle: p) }
             } else if let w = aux("werden", "Präsens") {
-                add(v, "Präsens", w.aux.persons, helpers: [w.token], participle: p, note: "passive", voice: .passive)
+                add(v, "Präsens", w.aux.persons, helpers: [w.token], participle: p, note: "Passiv (passive)", voice: .passive)
             } else if let w = aux("werden", "Präteritum") {
-                add(v, "Präteritum", w.aux.persons, helpers: [w.token], participle: p, note: "passive", voice: .passive)
+                add(v, "Präteritum", w.aux.persons, helpers: [w.token], participle: p, note: "Passiv (passive)", voice: .passive)
             }
         }
 
@@ -131,11 +138,16 @@ enum TenseDetector {
             }
         }
 
+        /// The dictionary form on its own or after "zu", rather than "wir planen".
+        func isBareInfinitive(_ token: String) -> Bool {
+            tokens.count == 1 || lower.indices.contains { $0 > 0 && lower[$0] == token && lower[$0 - 1] == "zu" }
+        }
+
         // 3. Single finite verbs ("plante", "geht", "fange … an").
         for (token, verbs) in verbsByToken where !used.contains(token) {
             for v in verbs where !used.contains(v.infinitive.lowercased()) {
                 // A bare dictionary form on its own is just the infinitive, not a tense.
-                if tokens.count == 1 && token == v.infinitive.lowercased() { continue }
+                if token == v.infinitive.lowercased(), isBareInfinitive(token) { continue }
                 // Helpers / modals already accounted for in a compound tense.
                 if !results.isEmpty && (helperLemmas.contains(v.infinitive) || modals.contains(v.infinitive)) { continue }
                 if let match = finiteMatch(token: token, verb: v, lowerSet: lowerSet) {
@@ -143,6 +155,24 @@ enum TenseDetector {
                                                 form: match.form, note: nil, helperTokens: [], participleToken: nil))
                 }
             }
+        }
+
+        // 4. Forms without a helper verb: "gemeint" (Partizip II), "meinen" / "zu meinen" (Infinitiv).
+        for v in allVerbs {
+            let inf = v.infinitive.lowercased(), p = v.participle.lowercased()
+            let perfect = "\(v.auxiliary == "sein" ? "ist" : "hat") \(v.participle)"
+            let isParticiple = !p.isEmpty && lowerSet.contains(p)
+            if let i = results.firstIndex(where: { $0.verb == v }) {
+                // "besucht" on its own is er besucht (Präsens) or the participle of hat besucht.
+                if tokens.count == 1, isParticiple { results[i].tenses.append("Partizip II"); results[i].note = "or as in: \(perfect)" }
+                continue
+            }
+            if used.contains(inf) || (!results.isEmpty && helperLemmas.contains(inf)) { continue }
+            let isInfinitive = lowerSet.contains(inf) && isBareInfinitive(inf)
+            guard isInfinitive || isParticiple else { continue }
+            results.append(DetectedVerb(verb: v, tenses: (isInfinitive ? ["Infinitiv"] : []) + (isParticiple ? ["Partizip II"] : []), persons: [],
+                                        form: isInfinitive ? inf : p, note: isParticiple ? "as in: \(perfect)" : "dictionary form",
+                                        helperTokens: [], participleToken: nil))
         }
         return results
     }
