@@ -56,6 +56,15 @@ EOF
   rm -rf "$TMP"
 fi
 
+# Opposites (das Gegenteil): the same list as the Mac app.
+if [[ ! -f data/opposites.js || ../Sources/OppositePairs.swift -nt data/opposites.js ]]; then
+  node -e '
+    const fs = require("fs"); const text = fs.readFileSync("../Sources/OppositePairs.swift", "utf8").split("\"\"\"")[1];
+    const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (lines.length < 100) throw new Error("opposites list not found");
+    fs.writeFileSync("data/opposites.js", "// German opposites, exported from the Mac app (Sources/OppositePairs.swift).\n// Regenerate with ./build.sh, never edit by hand.\nglobalThis.WB_OPPOSITES = " + JSON.stringify(lines, null, 1) + ";\n");'
+fi
+
 if (( RUN )); then exec npx electron .; fi
 if (( TEST )); then node test/core.test.js; fi
 

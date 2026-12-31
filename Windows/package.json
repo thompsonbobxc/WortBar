@@ -25,6 +25,7 @@
       "package.json",
       "src/**",
       "data/daily.js",
+      "data/opposites.js",
       "build/icon.png",
       "build/tray.png"
     ],

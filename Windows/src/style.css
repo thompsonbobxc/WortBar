@@ -113,3 +113,10 @@ input[type=text], input[type=password] { width: 100%; font: inherit; font-size: 
 table.endings td, table.endings th { padding: 4px 12px 4px 0; font-size: 13px; white-space: nowrap; }
 table.endings td b { font-weight: 600; }
 .ending { color: #e8890c; }
+
+/* Opposites (das Gegenteil) */
+.opp { margin: 2px 0; }
+.opp-word { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.opp-word:hover { text-decoration: underline; }
+.opp-en, .opp-more { font-size: 12px; color: var(--muted); }
+.opp-more .opp-word { font-weight: 400; margin-right: 6px; }

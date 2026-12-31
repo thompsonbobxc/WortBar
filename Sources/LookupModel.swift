@@ -15,6 +15,8 @@ final class LookupModel: ObservableObject {
     @Published var alternatives: [Alternative] = []
     /// Example sentences, shown for single words and short phrases (not whole sentences).
     @Published var examples: [ExampleSentence] = []
+    /// "das Gegenteil" of the looked-up word, when it has a useful one.
+    @Published var opposites: [OppositeSet] = []
     @Published var analyzed: [AnalyzedWord] = [] {
         didSet { detectedVerbs = TenseDetector.detect(text: correctedGermanText, words: analyzed) }
     }
@@ -50,7 +52,7 @@ final class LookupModel: ObservableObject {
     }
 
     func clear() {
-        input = ""; output = ""; alternatives = []; analyzed = []; examples = []; error = nil; detectedSource = ""
+        input = ""; output = ""; alternatives = []; analyzed = []; examples = []; opposites = []; error = nil; detectedSource = ""
     }
 
     func translateNow() { scheduleTranslate(delay: 0) }
@@ -60,7 +62,7 @@ final class LookupModel: ObservableObject {
         sentSearch = nil
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
-            output = ""; alternatives = []; analyzed = []; examples = []; error = nil
+            output = ""; alternatives = []; analyzed = []; examples = []; opposites = []; error = nil
             return
         }
         let (src, tgt) = (source, target)
@@ -72,13 +74,15 @@ final class LookupModel: ObservableObject {
             do {
                 let r = try await TranslationService.translate(text, from: src, to: tgt)
                 guard !Task.isCancelled else { return }
-                if text != self.translatedText { self.examples = [] }
+                if text != self.translatedText { self.examples = []; self.opposites = [] }
                 self.output = r.text
                 self.detectedSource = r.detectedSource
                 self.alternatives = r.alternatives
                 self.error = nil
                 self.translatedText = text
                 await self.analyzeGerman()
+                await self.loadOpposites(for: text)
+                guard !Task.isCancelled else { return }
                 await self.loadExamples(for: text)
             } catch {
                 if !Task.isCancelled { self.error = "Translation failed – check your internet connection." }
@@ -204,6 +208,28 @@ final class LookupModel: ObservableObject {
         "für", "bei", "nach", "aus", "um", "so", "wie", "als", "auch", "noch", "schon", "sehr", "dass", "ob",
         "mein", "dein", "sein", "kein", "keine", "meine", "deine", "seine", "ja", "nein",
     ]
+
+    /// Finds the opposite when the lookup comes down to one German word ("faul", "der Krieg", "hatte geöffnet").
+    private func loadOpposites(for searched: String) async {
+        guard let german = germanText, Self.isShortPhrase(searched), Self.isShortPhrase(german) else { opposites = []; return }
+        let found = analyzed.map(visibleEntries).filter { !$0.isEmpty }
+        let bare = DictionaryService.germanHeadword(correctedGermanText.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)))
+        var words = found.count == 1 ? found[0].compactMap(Self.baseForm) : []
+        // Words without a grammar table, such as "immer" or "oben".
+        if !bare.contains(" "), found.isEmpty { words = [bare, bare.lowercased()] }
+        // Participles used as adjectives lead to their verb on Wiktionary: "abweisend" -> abweisen.
+        if Opposites.pairs[bare] != nil { words.insert(bare, at: 0) }
+        let verbs = Set(found.joined().compactMap { e -> String? in if case .verb(let v) = e { return v.infinitive } else { return nil } })
+        let r = await Opposites.find(for: words, verbs: verbs)
+        if !Task.isCancelled { opposites = r }
+    }
+
+    /// Looks up a German word shown in the panel, e.g. an opposite that was clicked.
+    func lookUpGerman(_ word: String) {
+        if target == "de" { target = ["auto", "de"].contains(effectiveSource) ? "en" : effectiveSource }
+        source = "de"   // not "auto": short words like "arm" would be taken for English
+        input = word
+    }
 
     /// Finds example sentences when the lookup is a word or short phrase rather than a full sentence.
     private func loadExamples(for searched: String) async {

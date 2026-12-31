@@ -14,6 +14,7 @@ The panel closes when you press **Esc** or click anywhere else.
 To free up menu bar space, hold **⌘** and drag icons you don't need out of the menu bar, or turn some off in their apps' settings (iStat Menus has a lot of them).
 
 - **Input box** for a word or phrase, with **Translation** below. It translates as you type, or when you press Return.
+- **Gegenteil (opposite)** for words that have a useful one: *faul ↔ fleißig*, *der Krieg ↔ der Frieden*. Click an opposite to look it up. Common textbook pairs are built in (`Sources/OppositePairs.swift`, one line per pair); further ones come from Wiktionary.
 - **Copy** and **Dictionary** buttons on both boxes. Dictionary shows definitions, synonyms and antonyms, with links to Dictionary.app, DWDS, Duden, Wiktionary, Merriam-Webster and others.
 - **German nouns** show their article in colour (**der** blue, **die** red, **das** green) and their plural. **Cases** opens the full declension table (Nom/Gen/Dat/Akk, singular and plural).
 - **German verbs** show their principal parts (*ging · ist gegangen*). **Tenses** opens the conjugations: Präsens, Präteritum, Perfekt, Plusquamperfekt, Futur I/II, Konjunktiv I/II, würde-form, Imperativ. Separable verbs (*fange … an*) are handled.
@@ -261,6 +262,8 @@ WortBar/
     ├── DailyView.swift           the word & phrase of the day window
     ├── DailyWords1-3.swift       the 1,025 word-of-the-day entries
     ├── DailyPhrases.swift        the 385 phrase-of-the-day entries
+    ├── OppositePairs.swift       built-in list of opposites (also used by the Windows app)
+    ├── Opposites.swift           finds the opposite of a looked-up word
     ├── Updater.swift             checks GitHub releases and installs updates
     ├── SheetLogger.swift         sends lookups to the Google Sheet (with offline queue)
     ├── SheetSettingsView.swift   gear-menu settings for the sheet

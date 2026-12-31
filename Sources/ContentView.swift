@@ -74,6 +74,8 @@ struct ContentView: View {
 
             if !model.alternatives.isEmpty { AlternativesView(alternatives: model.alternatives, target: model.target) }
 
+            if !model.opposites.isEmpty { OppositesView(sets: model.opposites) }
+
             if !model.examples.isEmpty { ExampleSentencesView(examples: model.examples) }
 
             if !model.analyzed.isEmpty || model.isAnalyzing {
@@ -244,6 +246,46 @@ struct AlternativesView: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Opposites (das Gegenteil)
+
+struct OppositesView: View {
+    @EnvironmentObject private var model: LookupModel
+    let sets: [OppositeSet]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("GEGENTEIL (OPPOSITE)").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            ForEach(sets) { set in
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(set.main) { o in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("\(set.word) ↔").font(.callout).foregroundStyle(.secondary)
+                            button(o, font: .callout.weight(.semibold))
+                            if let english = o.english { Text(english).font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }
+                    if !set.more.isEmpty {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("also:").font(.caption).foregroundStyle(.secondary)
+                            ForEach(set.more) { button($0, font: .caption) }
+                        }
+                        .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func button(_ o: Opposite, font: Font) -> some View {
+        Button { model.lookUpGerman(o.word) } label: {
+            (Text(o.article.map { $0 + " " } ?? "").foregroundColor(articleColor(o.gender ?? "")) + Text(o.word)).font(font)
+        }
+        .buttonStyle(.plain)
+        .help("Look up “\(o.word)”")
     }
 }
 

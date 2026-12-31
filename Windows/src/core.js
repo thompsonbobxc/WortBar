@@ -1102,6 +1102,89 @@ quit quit quit|shake shook shaken|slide slid slid|spin spun spun|split split spl
     return [];
   };
 
+  // ───────────────────────── Opposites (das Gegenteil) ─────────────────────────
+  // An opposite is { word, gender, english }; gender and english can be null.
+
+  let oppositePairs = null;
+  // Reflexive verbs are filed under the plain infinitive: "sich erinnern" -> "erinnern".
+  const key = (word) => word.replace(/^sich /, '');
+  /** The built-in textbook pairs, usable in both directions: Map word -> opposites. */
+  WB.oppositePairs = function () {
+    if (oppositePairs) return oppositePairs;
+    const parse = (s) => {
+      const [head, english] = s.trim().split(':');
+      const m = /^(der|die|das) (\S+)$/.exec(head);
+      return { word: m ? m[2] : head, gender: m ? { der: 'm', die: 'f', das: 'n' }[m[1]] : null, english: english || null };
+    };
+    const forward = new Map(), backward = new Map();
+    const add = (map, k, o) => { if (!map.has(k)) map.set(k, []); map.get(k).push(o); };
+    for (const line of globalThis.WB_OPPOSITES || []) {
+      const [l, r] = line.split(' | ');
+      const left = parse(l);
+      for (const right of r.split(', ').map(parse)) { add(forward, key(left.word), right); add(backward, key(right.word), left); }
+    }
+    oppositePairs = new Map();
+    for (const k of uniq([...forward.keys(), ...backward.keys()])) {
+      const seen = new Set();
+      oppositePairs.set(k, [...(forward.get(k) || []), ...(backward.get(k) || [])]
+        .filter((o) => { const id = JSON.stringify(o); if (seen.has(id)) return false; seen.add(id); return true; }));
+    }
+    return oppositePairs;
+  };
+
+  const isNegation = (a, b) => ['un', 'miss', 'nicht'].some((p) => a.toLowerCase() === p + b.toLowerCase());
+  /** Usable words from a page's "Gegenwörter" (first two meanings). For nouns Wiktionary often lists merely related
+   *  things (Tisch: Bett, Stuhl), so those only count for abstract nouns and pairs like Glück/Unglück.
+   *  Verbs: only pairs with the same stem (einladen/ausladen); the rest is too loose (essen: erbrechen). */
+  WB.usableOpposites = function (lines, word, isVerb) {
+    const noun = isUpper(word), abstract = /(heit|keit|ität|mut|tum|ismus|schaft)$/.test(word);
+    return uniq(lines.filter((l) => /^\s*\[[12][^0-9]/.test(l) && !l.includes('{{')).flatMap(WikiParse.links)
+      .filter((o) => o !== word && !o.includes(' ') && !['nicht', 'nein'].includes(o) && isUpper(o) === noun &&
+        (!isVerb || (o.length > 5 && word.length > 5 && o.slice(-5) === word.slice(-5))) &&
+        (!noun || abstract || isNegation(o, word) || isNegation(word, o))));
+  };
+
+  async function describeOpposite(word) {
+    const pairs = WB.oppositePairs();
+    for (const o of pairs.get(word) || []) {
+      const me = (pairs.get(key(o.word)) || []).find((x) => x.word === word);
+      if (me) return me;
+    }
+    const n = isUpper(word) ? (await Wiktionary.entries(word)).find((e) => e.type === 'noun' && e.lemma === word) : null;
+    return { word, gender: n ? n.genders[0] : null, english: null };
+  }
+
+  /** Opposites for dictionary forms: [{ word, main, more }]; words without a useful opposite are left out. */
+  WB.findOpposites = async function (list, verbs = new Set()) {
+    const out = [];
+    for (const word of uniq(list)) {
+      const known = WB.oppositePairs().get(word) || [];
+      const page = await Wiktionary.wikitext(word);
+      const lines = page ? WikiParse.block('Gegenwörter', WikiParse.germanSection(page)) : [];
+      const more = [];
+      for (const w of WB.usableOpposites(lines, word, verbs.has(word))) {
+        if (more.length >= 4 || known.some((k) => k.word === w)) continue;
+        const o = await describeOpposite(w);
+        if (o.gender || !isUpper(w)) more.push(o);   // nouns only with their article
+      }
+      if (known.length) out.push({ word, main: known.slice(0, 3), more });
+      else if (more.length) out.push({ word, main: more.slice(0, 2), more: more.slice(2) });
+    }
+    return out;
+  };
+
+  /** Opposites when the lookup comes down to one German word ("faul", "der Krieg", "hatte geöffnet"). */
+  WB.oppositesForLookup = async function (german, searched, analyzed, detected) {
+    if (!german || !WB.isShortPhrase(searched) || !WB.isShortPhrase(german)) return [];
+    const found = analyzed.map((w) => WB.visibleEntries(w, detected)).filter((e) => e.length);
+    const bare = trimPunct(WB.correctedText(german, analyzed)).replace(/^(der|die|das|ein|eine|einen|dem|den|des) (?=\S+$)/i, '');
+    let list = found.length === 1 ? found[0].map(WB.baseForm).filter(Boolean) : [];
+    if (!found.length && !bare.includes(' ')) list = [bare, bare.toLowerCase()];   // no grammar table: "immer", "oben"
+    // Participles used as adjectives lead to their verb on Wiktionary: "abweisend" -> abweisen.
+    if (WB.oppositePairs().has(bare)) list.unshift(bare);
+    return WB.findOpposites(list, new Set(found.flat().filter((e) => e.type === 'verb').map((e) => e.infinitive)));
+  };
+
   // ───────────────────────── German analysis of a lookup ─────────────────────────
 
   const SKIP_WORDS = new Set(['der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem', 'einer', 'eines',

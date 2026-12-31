@@ -1,6 +1,7 @@
 // Live checks of the core logic against the same cases used for the Mac app.  Run: node test/core.test.js
 const WB = require('../src/core.js');
 const data = require('../data/daily.json');
+require('../data/opposites.js');
 const UA = 'WortBar/1.0 (personal Windows tray dictionary; tests)';
 let refused = 0;
 WB.http.getText = async (u) => { const r = await fetch(u, { headers: { 'User-Agent': UA } }); if (!r.ok) { if (r.status === 429) refused++; console.log('     refused', r.status, r.headers.get('retry-after') || ''); throw new Error('HTTP ' + r.status); } return r.text(); };
@@ -90,6 +91,10 @@ async function phrase(text) {
   check('tun Partizip I', WB.presentParticiple('tun'), 'tuend');
   check('English clean-up', ['getting started', 'I arrive', 'To plan', 'making', 'arriving', 'going'].map(WB.normalizeEnglishVerb).join('|'), 'get started|arrive|plan|make|arrive|go');
   check('English -ing', ['plan', 'make', 'see', 'lie', 'arrive', 'be'].map(WB.ingForm).join('|'), 'planning|making|seeing|lying|arriving|being');
+  // Das Gegenteil: textbook pairs first, then Wiktionary; nothing for things without an opposite
+  const opp = async (t) => { await pause(); const a = await WB.analyzeGerman(t); const r = await WB.oppositesForLookup(t, t, a, WB.detectTenses(t, a)); return r.map((s) => s.word + ':' + s.main.map((o) => (o.gender ? WB.articleFor(o.gender) + ' ' : '') + o.word).join(',')).join(' '); };
+  for (const [t, want] of [['faul', 'faul:fleißig'], ['abweisend', 'abweisend:freundlich,herzlich'], ['der Krieg', 'Krieg:der Frieden'], ['hatte geöffnet', 'öffnen:schließen'],
+    ['immer', 'immer:nie,niemals'], ['Tisch', ''], ['Haus', ''], ['planen', ''], ['das ist ein großes Haus', '']]) check('opposite of ' + t, await opp(t), want);
   check('version compare', WB.isNewer('1.10', '1.9') && !WB.isNewer('1.0', '1.0'), true);
   console.log('Wiktionary refusals (429) during the run:', refused);
   console.log(fails ? fails + ' FAILED' : 'all passed');

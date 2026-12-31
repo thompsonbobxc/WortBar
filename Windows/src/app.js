@@ -18,7 +18,7 @@ const artClass = (g) => 'art-' + (['m', 'f', 'n'].includes(g) ? g : 'pl');
 const S = {
   source: api.storeGet('source') || 'auto',
   target: api.storeGet('target') || 'de',
-  input: '', output: '', outLang: null, detectedSource: '', alternatives: [], analyzed: [], detected: [], examples: [],
+  input: '', output: '', outLang: null, detectedSource: '', alternatives: [], analyzed: [], detected: [], examples: [], opposites: [],
   translating: false, analyzing: false, error: null, translatedText: '', sentSearch: null, sheetStatus: null,
 };
 let run = 0;          // increases with every new lookup; older results are ignored
@@ -64,7 +64,7 @@ input.addEventListener('keydown', (e) => {
 });
 function clearAll() {
   run++;
-  input.value = ''; Object.assign(S, { input: '', output: '', outLang: null, alternatives: [], analyzed: [], detected: [], examples: [], error: null, detectedSource: '', translating: false, analyzing: false });
+  input.value = ''; Object.assign(S, { input: '', output: '', outLang: null, alternatives: [], analyzed: [], detected: [], examples: [], opposites: [], error: null, detectedSource: '', translating: false, analyzing: false });
   autoGrow(); fillPickers(); render(); input.focus();
 }
 $('clearX').addEventListener('click', clearAll);
@@ -74,7 +74,7 @@ function schedule(delay = 450) {
   clearTimeout(debounce);
   S.sentSearch = null;
   const text = S.input.trim();
-  if (!text) { run++; Object.assign(S, { output: '', alternatives: [], analyzed: [], detected: [], examples: [], error: null, translating: false, analyzing: false }); render(); return; }
+  if (!text) { run++; Object.assign(S, { output: '', alternatives: [], analyzed: [], detected: [], examples: [], opposites: [], error: null, translating: false, analyzing: false }); render(); return; }
   debounce = setTimeout(() => lookup(text), delay);
 }
 
@@ -96,7 +96,7 @@ async function lookup(text) {
     return;
   }
   if (my !== run) return;
-  if (text !== S.translatedText) S.examples = [];
+  if (text !== S.translatedText) { S.examples = []; S.opposites = []; }
   Object.assign(S, { output: r.text, outLang: to, detectedSource: r.detectedSource, alternatives: r.alternatives, error: null, translatedText: text, translating: false });
   fillPickers(); render();
 
@@ -109,6 +109,11 @@ async function lookup(text) {
   S.analyzed = analyzed;
   S.detected = WB.detectTenses(WB.correctedText(german, analyzed), analyzed);
   S.analyzing = false; render();
+
+  // Das Gegenteil
+  const opp = await WB.oppositesForLookup(german, text, S.analyzed, S.detected);
+  if (my !== run) return;
+  S.opposites = opp; render();
 
   // Example sentences for words and short phrases
   const other = to === 'de' ? effectiveSource() : to;
@@ -128,7 +133,7 @@ function render() {
   document.querySelectorAll('[data-dict="in"],[data-copy="in"]').forEach((b) => { b.disabled = !S.input.trim(); });
   document.querySelectorAll('[data-dict="out"],[data-copy="out"]').forEach((b) => { b.disabled = !S.output; });
   const err = $('error'); err.hidden = !S.error; err.textContent = S.error ? '⚠ ' + S.error : '';
-  renderAlternatives(); renderExamples(); renderGrammar(); renderSend(); renderFooter();
+  renderAlternatives(); renderOpposites(); renderExamples(); renderGrammar(); renderSend(); renderFooter();
   requestResize();
 }
 
@@ -141,6 +146,24 @@ function renderAlternatives() {
   el.innerHTML = '<div class="section-title">Other meanings</div>' + Object.keys(groups).sort().map((pos) =>
     `<div class="alt-row"><span class="pos">${esc(pos)}</span><span>${esc(groups[pos].map((a) =>
       outLang() === 'de' && ['der', 'die', 'das'].includes(a.article) ? a.article + ' ' + a.word : a.word).join(', '))}</span></div>`).join('');
+}
+
+function renderOpposites() {
+  const el = $('opposites');
+  el.hidden = !S.opposites.length;
+  const link = (o) => `<button class="opp-word" data-word="${esc(o.word)}" title="Look up “${esc(o.word)}”">${
+    o.gender ? `<span class="${artClass(o.gender)}">${WB.articleFor(o.gender)}</span> ` : ''}${esc(o.word)}</button>`;
+  el.innerHTML = !S.opposites.length ? '' : '<div class="section-title">Gegenteil (opposite)</div>' + S.opposites.map((s) =>
+    s.main.map((o) => `<div class="opp"><span class="muted">${esc(s.word)} ↔</span> ${link(o)}${o.english ? ` <span class="opp-en">${esc(o.english)}</span>` : ''}</div>`).join('') +
+    (s.more.length ? `<div class="opp-more"><span class="muted">also:</span> ${s.more.map(link).join(' ')}</div>` : '')).join('');
+  el.querySelectorAll('[data-word]').forEach((b) => b.addEventListener('click', () => lookUpGerman(b.dataset.word)));
+}
+/** Looks up a German word shown in the panel, e.g. an opposite that was clicked. */
+function lookUpGerman(word) {
+  if (S.target === 'de') { const eff = effectiveSource(); S.target = ['auto', 'de'].includes(eff) ? 'en' : eff; }
+  S.source = 'de';   // not "auto": short words like "arm" would be taken for English
+  api.storeSet('source', S.source); api.storeSet('target', S.target);
+  fillPickers(); setInput(word);
 }
 
 function renderExamples() {
